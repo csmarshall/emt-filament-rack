@@ -1,0 +1,17 @@
+# Which licence covers which file, as LICENSE.md explains in words. When several annotations match a file, the last one wins.
+version = 1
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 Charles Marshall"
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0"
+
+[[annotations]]
+path = ["tools/**", ".github/**", "**/*.py", "pyproject.toml", ".gitignore", "REUSE.toml"]
+SPDX-FileCopyrightText = "2026 Charles Marshall"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "third_party/matttheamateur-emt-connectors/**"
+SPDX-FileCopyrightText = "matttheamateur"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

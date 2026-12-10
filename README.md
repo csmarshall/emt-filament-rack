@@ -1,3 +1,60 @@
 # emt-filament-rack
 
-Freestanding filament spool rack from 1/2" EMT conduit and printed connectors. Work in progress: nothing has been printed or load tested.
+A freestanding filament spool rack built from 1/2" EMT conduit and printed connectors: two 18" bays, 8" deep, four shelves on a 12" pitch.
+
+> **Use at your own risk.** Nothing here has been printed or load tested, and no load rating is stated or implied. Read the [disclaimer](DISCLAIMER.md).
+
+![Assembled rack](docs/images/rack_assembled.png)
+
+*Rendered from the model with the real connector meshes (orange: 4-way tee, blue: 5-way). The black foot caps are placeholders. [Exploded view](docs/images/rack_exploded.png).*
+
+## Parts
+
+Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printables.com/model/1402250-12-emt-conduit-connectors) (CC BY-SA 4.0), unmodified, in [`third_party/`](third_party/matttheamateur-emt-connectors/). The foot cap is our own design and is [not in the repository yet](https://github.com/csmarshall/emt-filament-rack/issues/3). Each foot also needs a 1/4-20 x 20 mm Type D insert nut (Everbilt 817778) and a metal-stem 1/4-20 leveling foot (not yet chosen).
+
+<!-- generated: tables -->
+| Nominal span | Cut length | Qty | Use |
+|---|---|---|---|
+| 18" | 16.98" (431.2 mm) | 26 | leg, width rail |
+| 12" | 10.98" (278.8 mm) | 18 | vertical |
+| 8" | 6.98" (177.2 mm) | 15 | depth rail |
+| 4" | 2.98" (75.6 mm) | 6 | foot stub |
+
+65 pieces, 761.5" of conduit, 7 sticks of 10 ft with a 0.125" kerf. Top shelf rail centres are 58.5" above the foot-cap base (calculated).
+
+| Printed part | Qty |
+|---|---|
+| 4-way tee | 20 |
+| 5-way | 10 |
+| foot cap | 6 |
+<!-- end generated -->
+
+Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
+
+## Assembly
+
+- Bottom frame: a full rectangle. Under each of its six connectors, a 2.98" stub runs down into a foot cap.
+- 4-way tees go at the four corners of every level (vertical pair, one width rail, one depth rail); 5-ways at the two middle posts (vertical pair, two width rails, one depth rail). Rotating a part covers every position, so nothing is mirrored.
+- On the top level the upward sockets stay empty.
+- Spools stand on edge across the front and back width rails, 8" apart. A spool under about 185 mm across would drop between them.
+
+## Print order
+
+1. `emt_5_inch_test_cap.stl`, and push a real piece of your conduit into it.
+2. One 4-way tee and one 5-way; test-fit again.
+3. The full batch.
+
+The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and says they would not use them for anything very structural. This build plans on ASA-CF (hardened nozzle; stiff but brittle, so thin socket walls can crack), a set screw per joint and cross-bracing. None of that is [designed](https://github.com/csmarshall/emt-filament-rack/issues/5) or tested yet.
+
+## Rebuilding
+
+```sh
+uv sync
+uv run python -m tools.make_cut_sheet     # docs/CUT_SHEET.md and the tables above
+uv run python -m tools.make_diagrams      # needs OpenSCAD
+uv run pytest
+```
+
+For another size, both generators take `--bays`, `--shelves`, `--pitch-in`, `--depth-in` and `--out DIR`. `LOG_LEVEL` or `--log-level` sets verbosity.
+
+Assumptions and open questions: [docs/HANDOFF.md](docs/HANDOFF.md). Licences: [LICENSE.md](LICENSE.md).

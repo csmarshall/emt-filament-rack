@@ -1,0 +1,20 @@
+[project]
+name = "emt-filament-rack"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["numpy", "trimesh", "scipy", "shapely", "networkx", "rtree"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 140
+
+[tool.mypy]
+ignore_missing_imports = true
