@@ -295,6 +295,25 @@ wheels = [
 ]
 
 [[package]]
+name = "embreex"
+version = "4.4.0.post1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/fa/b9dcee0f524ad88132b0946e5e685a5020ec448e1d4064c20f83f2c83412/embreex-4.4.0.post1-cp311-cp311-macosx_13_0_arm64.whl", hash = "sha256:3ed370224566681071f245bbc5104feebee1354097679ab69cb3a70c94633cb3", size = 5052315, upload-time = "2026-10-21T22:48:21.465Z" },
+    { url = "https://files.pythonhosted.org/packages/74/4b/bd4289786a0c3728568214d8651db79f00fc8358790628fce794006fea3a/embreex-4.4.0.post1-cp311-cp311-macosx_13_0_x86_64.whl", hash = "sha256:85d9b232805e95be845ee5d77ddea4e6b21c992b7e60fa7bdf4f578b84797a15", size = 13225284, upload-time = "2026-10-21T22:48:23.839Z" },
+    { url = "https://files.pythonhosted.org/packages/26/60/3d959f55100ce829620c132cc5c5413e71d2fbcc2ffdede251c269a5a9ef/embreex-4.4.0.post1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2cd0f7d5c6342e6247e31f700761689cae7829454d8c6de0c41e62124a023e1f", size = 14540499, upload-time = "2026-10-21T22:48:26.743Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/c1/ed524ec57b4e621932da5b10ffea7a67b43ba1fdc6f4648154f0258ff601/embreex-4.4.0.post1-cp311-cp311-win_amd64.whl", hash = "sha256:3df27becf6a12b59f5a469bc5271622e26387d52a15880edd29aa564246e7176", size = 13124357, upload-time = "2026-10-21T22:48:29.515Z" },
+    { url = "https://files.pythonhosted.org/packages/48/8e/4099a0c88a36207c4a18a9b800b4bc6d03ef1c266cad6724a2e130ff982f/embreex-4.4.0.post1-cp312-cp312-macosx_13_0_arm64.whl", hash = "sha256:a902809f99ac7a8bf1267a4a207d415a7a7e95a8d2b5e9d443a2cc291b9c1482", size = 5052543, upload-time = "2026-10-21T22:48:32.056Z" },
+    { url = "https://files.pythonhosted.org/packages/35/33/ac598c648dd66f783fa54c43272e6469e922787f471a7a6557e5c2022233/embreex-4.4.0.post1-cp312-cp312-macosx_13_0_x86_64.whl", hash = "sha256:1704af3c2e80fc6be4c1637402748ca20fd217980bd641dd3f228f7e09b0a461", size = 13224525, upload-time = "2026-10-21T22:48:34.347Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/fe/49e8e481cb0f460a7949617847d4afbd573f5c5e1cb3a8c4df509e3a4e8a/embreex-4.4.0.post1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9ee31b8b40a129620e40e06ae5c0af088b12e5f52c583e43428b87a02786d6bb", size = 14593360, upload-time = "2026-10-21T22:48:37.281Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/3e/218cb6cdd12e361320c0c27c47ce284500e43322bdab9ed19ad76ab92474/embreex-4.4.0.post1-cp312-cp312-win_amd64.whl", hash = "sha256:6286204fdcd75465cc458e610319c19dcf898292211755cca13da7248db172ab", size = 13124419, upload-time = "2026-10-21T22:48:40.056Z" },
+]
+
+[[package]]
 name = "emt-filament-rack"
 version = "0.1.0"
 source = { virtual = "." }
@@ -313,6 +332,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "embreex" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
@@ -331,6 +351,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "embreex", specifier = ">=4.4.0.post1" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
