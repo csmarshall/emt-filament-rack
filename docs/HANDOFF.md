@@ -16,12 +16,15 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 | Stick length | 10 ft | assumed | |
 | Kerf | 1/8" | assumed | A tube cutter loses less; a chop saw may differ. |
 | Cut length | span - 26 mm | calculated | |
-| Counts, cut list, 7 sticks | see CUT_SHEET.md | calculated | 761.5" plus kerfs cannot fit 6 sticks, so 7 is the minimum. |
+| Counts, cut list, 7 sticks | see CUT_SHEET.md | calculated | 746.8" plus kerfs cannot fit 6 sticks, so 7 is the minimum. |
 | Top shelf height | about 58.5" | calculated | Uses the drafted foot cap's 55 mm height and 30 mm socket. |
 | Foot cap dimensions | 18.42 mm socket, 30 mm deep, 4 mm floor, 38 mm flange, 55 mm tall | assumed | From the written description; the draft files are not in the repo. |
 | Exposed stub above cap | about 20 mm | calculated | |
 | Spool size | 197 to 205 mm OD, 55 to 75 mm wide | assumed | |
-| Spool hang below rails | about 2.4" | calculated | From rail spacing and spool size. |
+| Depth rail cut | 6.00" (178.4 mm between rail centres) | assumed | Chosen so the spool sits like on the printed-bracket rack; the brief's original was 8" centres. |
+| Spool centre above rail axis | about 63 mm (old rack: 65 mm) | calculated | 200 mm spool. |
+| Spool hang below rail axis | about 37 mm | calculated | 200 mm spool. |
+| Front-to-back post spacing | 178.4 mm | calculated | Narrower than the 203 mm first planned, so the rack tips more easily. |
 | Spools per shelf / total | about 12 / 48 | assumed | |
 | Licence of connectors | CC BY-SA 4.0 | measured | Read from the author's model PDF; the web page text did not show it. |
 

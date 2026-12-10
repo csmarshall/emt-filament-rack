@@ -11,10 +11,10 @@ P = Params()
 
 
 def test_design_counts() -> None:
-    """The numbers in the design brief."""
+    """The numbers in the design brief, with the depth rails changed to a 6 inch cut."""
     assert model.part_counts(P) == {"4-way tee": 20, "5-way": 10, "foot cap": 6}
     assert [(round(r.span / INCH, 6), round(r.cut, 1), r.qty) for r in model.cut_list(P)] == [
-        (18, 431.2, 26), (12, 278.8, 18), (8, 177.2, 15), (4, 75.6, 6)]
+        (18, 431.2, 26), (12, 278.8, 18), (7.023622, 152.4, 15), (4, 75.6, 6)]
     assert len(model.pack(P)) == 7
     assert P.level_z(P.shelves) / INCH == pytest.approx(58.5, abs=0.05)
 

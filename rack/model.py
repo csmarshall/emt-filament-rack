@@ -20,7 +20,7 @@ class Params:
     bays: int = 2
     shelves: int = 4
     bay_width: float = 18 * INCH
-    depth: float = 8 * INCH
+    depth: float = 6 * INCH + 26.0  # 6" cut: seats a spool at about the height the printed-bracket rack did
     leg: float = 18 * INCH  # bottom frame to shelf 1
     pitch: float = 12 * INCH  # shelf to shelf
     stub: float = 4 * INCH  # nominal span of the bottom-connector-to-foot-cap piece

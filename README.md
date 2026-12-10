@@ -1,6 +1,6 @@
 # emt-filament-rack
 
-A freestanding filament spool rack built from 1/2" EMT conduit and printed connectors: two 18" bays, 8" deep, four shelves on a 12" pitch.
+A freestanding filament spool rack built from 1/2" EMT conduit and printed connectors: two 18" bays, depth rails cut to 6" (about 7" between rail centres), four shelves on a 12" pitch.
 
 > **Use at your own risk.** Nothing here has been printed or load tested, and no load rating is stated or implied. Read the [disclaimer](DISCLAIMER.md).
 
@@ -17,10 +17,10 @@ Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printa
 |---|---|---|---|
 | 18" | 16.98" (431.2 mm) | 26 | leg, width rail |
 | 12" | 10.98" (278.8 mm) | 18 | vertical |
-| 8" | 6.98" (177.2 mm) | 15 | depth rail |
+| 7.02" | 6.00" (152.4 mm) | 15 | depth rail |
 | 4" | 2.98" (75.6 mm) | 6 | foot stub |
 
-65 pieces, 761.5" of conduit, 7 sticks of 10 ft with a 0.125" kerf. Top shelf rail centres are 58.5" above the foot-cap base (calculated).
+65 pieces, 746.8" of conduit, 7 sticks of 10 ft with a 0.125" kerf. Top shelf rail centres are 58.5" above the foot-cap base (calculated).
 
 | Printed part | Qty |
 |---|---|
@@ -36,7 +36,7 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 - Bottom frame: a full rectangle. Under each of its six connectors, a 2.98" stub runs down into a foot cap.
 - 4-way tees go at the four corners of every level (vertical pair, one width rail, one depth rail); 5-ways at the two middle posts (vertical pair, two width rails, one depth rail). Rotating a part covers every position, so nothing is mirrored.
 - On the top level the upward sockets stay empty.
-- Spools stand on edge across the front and back width rails, 8" apart. A spool under about 185 mm across would drop between them.
+- Spools stand on edge across the front and back width rails, 178 mm apart. A spool under about 161 mm across would drop between them.
 
 ## Print order
 
