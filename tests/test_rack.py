@@ -5,6 +5,7 @@ import pytest
 from rack import connectors, model
 from rack.model import INCH, Params
 from tools.make_cut_sheet import ROOT, readme_with_tables, sheet
+from tools.make_diagrams import scad
 
 P = Params()
 
@@ -29,7 +30,7 @@ def test_other_designs() -> None:
     """One bay has no middle posts; bad inputs are refused."""
     assert model.part_counts(Params(bays=1))["5-way"] == 0
     with pytest.raises(ValueError):
-        Params(pitch=20.0)
+        Params(bays=0)
 
 
 @pytest.mark.parametrize(("kind", "count", "bores"), [("4-way tee", 4, [18.0] * 4), ("5-way", 5, [18.0] * 4 + [18.3])])
@@ -41,20 +42,63 @@ def test_stl_sockets(kind: str, count: int, bores: list[float]) -> None:
     assert all(25.9 <= s.depth <= 26.4 for s in found)
 
 
-def test_conduit_seats_in_every_socket() -> None:
-    """Just past each cut end is plastic (the seat) and just before it is empty bore, in the placed author mesh."""
+def unfitted_ends(turn: np.ndarray) -> list:
+    """Conduit ends with no socket around them, after turning every placed author mesh by `turn` about its node."""
     needed, used = model.socket_directions(P), model.directions(P)
-    meshes = {}
+    radius = P.conduit_od / 2
+    bad = []
     for node in model.nodes(P):
-        mesh = connectors.load(connectors.FILES[model.connector_kind(P, node)]).copy()
-        mesh.apply_transform(connectors.placement(model.connector_kind(P, node), needed[node], P.position(node)))
-        meshes[node] = mesh
-    for node, mesh in meshes.items():
+        kind = model.connector_kind(P, node)
         origin = np.array(P.position(node))
+        mesh = connectors.load(connectors.FILES[kind]).copy()
+        placed = connectors.placement(kind, needed[node], P.position(node))
+        about = np.eye(4)
+        about[:3, :3] = turn
+        about[:3, 3] = origin - turn @ origin
+        mesh.apply_transform(about @ placed)
         for d in used[node]:
-            seat = origin + np.array(d) * P.cube / 2
-            assert mesh.contains([seat - np.array(d) * 0.5])[0], (node, d)
-            assert not mesh.contains([seat + np.array(d) * 0.5])[0], (node, d)
+            axis = np.array(d, dtype=float)
+            side = np.roll(np.abs(axis), 1)
+            inside = origin + axis * 20  # well within the socket
+            seat = origin + axis * P.cube / 2
+            solid = mesh.contains([seat - axis * 0.5, inside + side * (radius + 1.5), inside - side * (radius + 1.5)])
+            empty = mesh.contains([seat + axis * 0.5, inside, inside + side * (radius - 0.5), inside - side * (radius - 0.5)])
+            if not solid.all() or empty.any():
+                bad.append((node, d))
+    return bad
+
+
+def test_conduit_seats_in_every_socket() -> None:
+    """Every conduit end has a bore around it, walls beside it and its seat where the cut length expects."""
+    assert unfitted_ends(np.eye(3)) == []
+
+
+@pytest.mark.parametrize("turn", [np.diag([-1.0, -1.0, 1.0]), np.diag([1.0, -1.0, -1.0])], ids=["half-turn", "upside-down"])
+def test_fit_check_catches_wrong_orientation(turn: np.ndarray) -> None:
+    """Known-bad input: the check above must fail when connectors are turned."""
+    assert unfitted_ends(turn)
+
+
+def test_placements_are_never_mirrored() -> None:
+    """Every placement is a proper rotation."""
+    needed = model.socket_directions(P)
+    for node in model.nodes(P):
+        t = connectors.placement(model.connector_kind(P, node), needed[node], P.position(node))
+        assert np.linalg.det(t[:3, :3]) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("bad", [{"depth": 77.0}, {"pitch": 50.0}, {"stub": 80.0}])
+def test_unbuildable_spans_are_refused(bad: dict) -> None:
+    """Connector arms would collide, or the stub could not seat in both parts."""
+    with pytest.raises(ValueError):
+        Params(**bad)
+
+
+def test_diagram_source_covers_every_part() -> None:
+    """One mesh per connector and one cylinder per pipe and cap."""
+    text = scad(P, 1.0)
+    assert text.count("import(") == len(model.nodes(P))
+    assert text.count("cylinder(") == len(model.pipes(P)) + model.part_counts(P)["foot cap"]
 
 
 def test_spare_sockets_point_up() -> None:

@@ -35,9 +35,12 @@ class Params:
     def __post_init__(self) -> None:
         if self.bays < 1 or self.shelves < 1:
             raise ValueError("bays and shelves must be at least 1")
-        for name in ("bay_width", "depth", "leg", "pitch", "stub"):
-            if not self.cube < getattr(self, name) <= self.stick + self.cube:
-                raise ValueError(f"{name} must give a cut length between 0 and one stick")
+        arm = self.cube / 2 + self.socket_depth
+        minimum = dict.fromkeys(("bay_width", "depth", "leg", "pitch"), 2 * arm)  # closer, and two connectors collide
+        minimum["stub"] = self.cube + self.socket_depth + self.cap_socket_depth  # seats in the connector and the cap
+        for name, low in minimum.items():
+            if not low <= getattr(self, name) <= self.stick + self.cube:
+                raise ValueError(f"{name} must be at least {low:g} mm and cut from one stick")
 
     def cut(self, span: float) -> float:
         """Cut length for a centre-to-centre span."""

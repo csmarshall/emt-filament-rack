@@ -62,19 +62,22 @@ def main() -> None:
     """Command-line entry point."""
     ap = argparse.ArgumentParser(description=__doc__)
     add_design_args(ap)
-    ap.add_argument("--out", type=Path, default=ROOT / "docs" / "images")
+    ap.add_argument("--out", type=Path)
     ap.add_argument("--openscad", default=shutil.which("openscad"))
     args = ap.parse_args()
     rack_log.setup(args.log_level)
     if not args.openscad:
         ap.error("openscad not found; pass --openscad")
-    args.out.mkdir(parents=True, exist_ok=True)
     p = params_from(args)
+    if args.out is None and p != Params():
+        ap.error("non-default design: pass --out so the committed images keep showing the default one")
+    out = args.out or ROOT / "docs" / "images"
+    out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for name, spread in (("assembled", 1.0), ("exploded", EXPLODE)):
             src = Path(tmp) / f"{name}.scad"
             src.write_text(scad(p, spread))
-            png = args.out / f"rack_{name}.png"
+            png = out / f"rack_{name}.png"
             subprocess.run([args.openscad, "-o", str(png), "--imgsize=1600,1800", "--camera=0,0,0,72,0,28,0", "--autocenter",
                             "--viewall", "--projection=o", "--colorscheme=Tomorrow", str(src)], check=True)
             log.info("wrote %s", png)

@@ -11,6 +11,12 @@ path = ["tools/**", ".github/**", "**/*.py", "pyproject.toml", ".gitignore", "RE
 SPDX-FileCopyrightText = "2026 Charles Marshall"
 SPDX-License-Identifier = "MIT"
 
+# The renders contain matttheamateur's connector meshes, so they carry that licence.
+[[annotations]]
+path = "docs/images/**"
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
 [[annotations]]
 path = "third_party/matttheamateur-emt-connectors/**"
 SPDX-FileCopyrightText = "matttheamateur"

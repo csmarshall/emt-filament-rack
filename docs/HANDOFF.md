@@ -27,11 +27,11 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 
 ## Open questions
 
-1. Insert nut pilot hole: unknown. `insert_pilot_d = 8.0` is a placeholder until the 7.0 to 9.0 mm coupon is printed.
+1. Insert nut pilot hole: unknown. `insert_pilot_d = 8.0` in the cap draft (not in this repo) is a placeholder until the 7.0 to 9.0 mm coupon is printed.
 2. Leveling foot: not chosen. The 3/8-16 POWERTEC foot does not fit the 1/4-20 insert.
 3. Foot cap socket (18.42 mm) against connectors (18.00 mm): harmonise after fit tests.
 4. Does the friction fit work at all in ASA-CF on the U1? ASA and CF change shrinkage; the author's fit was PETG.
-5. Set screws: size, position, and whether they are modelled in (derivatives must stay CC BY-SA) or drilled by hand.
+5. Set screws: the sockets already have the author's holes for 4 mm screws, so do not drill a second set. Screw length and type, and whether the screws also go into the conduit, are undecided.
 6. Cross-bracing: not designed.
 7. Strength of the horizontal sockets under shelf load: not analysed.
 8. Print settings for ASA-CF: not verified, so no 3MF projects are shipped.
@@ -42,4 +42,4 @@ The top level could use four 3-ways and two 4-way tees, which saves some plastic
 
 ## Checks and their limits
 
-`uv run pytest` checks counts against the design brief and places the author's meshes in the model to confirm a socket faces every conduit end and the seat is where the cut length expects it. It cannot tell whether real conduit fits a printed socket, or whether the rack is strong or stable.
+`uv run pytest` checks counts against the design brief and places the author's meshes in the model and probes each conduit end for an empty bore, walls beside it and a seat where the cut length expects it. The probes are points, not a full interference check. It cannot tell whether real conduit fits a printed socket, or whether the rack is strong or stable.

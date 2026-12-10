@@ -44,7 +44,7 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 2. One 4-way tee and one 5-way; test-fit again.
 3. The full batch.
 
-The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and says they would not use them for anything very structural. This build plans on ASA-CF (hardened nozzle; stiff but brittle, so thin socket walls can crack), a set screw per joint and cross-bracing. None of that is [designed](https://github.com/csmarshall/emt-filament-rack/issues/5) or tested yet.
+The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and writes "I don't know that I would use this for anything very structural". The sockets already have holes for 4 mm screws. This build plans on ASA-CF (hardened nozzle; stiff but brittle, so thin socket walls can crack), a screw in each joint and cross-bracing. None of that is [settled](https://github.com/csmarshall/emt-filament-rack/issues/5) or tested yet.
 
 ## Rebuilding
 
