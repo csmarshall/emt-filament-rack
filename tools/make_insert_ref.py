@@ -8,6 +8,7 @@ import argparse
 import itertools
 import logging
 import math
+from collections.abc import Callable
 from pathlib import Path
 
 import cadquery as cq
@@ -29,9 +30,12 @@ PETAL_WIDTH = 5.6  # each lobe, seen from the side, taken where it leaves the bo
 PETAL_TIP_WIDTH = 4.0  # assumed, judged from Charles's end-on photo: the tips are broad and blunt
 STEPS_PER_TURN = 144  # facets round the helix; a multiple of PETALS, so lobe centres and gaps are hit exactly
 PITCH = 3.0  # assumed, judged from the product photo
-BORE_D = 5.1  # assumed: tap-drill size for 1/4-20
-HEX_FLATS = 6.5  # assumed
-HEX_DEPTH = 5.0  # assumed
+# 1/4-20 UNC internal thread (standard sizes).
+TAP_MAJOR_D = 0.25 * 25.4
+TAP_PITCH = 25.4 / 20
+TAP_MINOR_D = TAP_MAJOR_D - 1.0825 * TAP_PITCH
+HEX_FLATS = 6.14  # across the flats of the drive socket
+HEX_DEPTH = 3.1  # from the wide end; the 1/4-20 thread runs from there to the narrow end
 SINK = 0.05  # thread root buried in the core so the two fuse
 
 
@@ -62,19 +66,17 @@ def lobe_rise(angle: float, core: float, height: float) -> float:
     return max(0.0, x / math.cos(theta) - core)
 
 
-def thread(pitch: float, height: float) -> cq.Solid:
-    """Triangular helical ridge whose crest rises and falls into the lobes, built facet by facet."""
-    start, end = THREAD_FROM_NARROW, LENGTH - THREAD_FROM_WIDE - THREAD_BASE
+Profile = Callable[[float, float], tuple[tuple[float, float], ...]]
+
+
+def helical_ridge(start: float, end: float, pitch: float, profile: Profile) -> cq.Solid:
+    """Right-hand triangular ridge, facet by facet. `profile(z, angle)` gives three (z offset, radius) corners."""
     count = math.ceil((end - start) / pitch * STEPS_PER_TURN)
     rings = []
     for i in range(count + 1):
         z = start + (end - start) * i / count
         angle = 2 * math.pi * (z - start) / pitch
-        ring = []
-        for dz, rise in ((0.0, -SINK), (THREAD_BASE / 2, lobe_rise(angle, core_radius(z + THREAD_BASE / 2), height)), (THREAD_BASE, -SINK)):
-            radius = core_radius(z + dz) + rise
-            ring.append(cq.Vector(radius * math.cos(angle), radius * math.sin(angle), z + dz))
-        rings.append(ring)
+        rings.append([cq.Vector(r * math.cos(angle), r * math.sin(angle), z + dz) for dz, r in profile(z, angle)])
     triangles = [rings[0], rings[-1][::-1]]
     for near, far in itertools.pairwise(rings):
         for k in range(3):
@@ -84,14 +86,32 @@ def thread(pitch: float, height: float) -> cq.Solid:
     return cq.Solid.makeSolid(cq.Shell.makeShell(faces)).fix()
 
 
+def thread(pitch: float, height: float) -> cq.Solid:
+    """The outer thread, its crest rising and falling into the lobes."""
+
+    def profile(z: float, angle: float) -> tuple[tuple[float, float], ...]:
+        rise = lobe_rise(angle, core_radius(z + THREAD_BASE / 2), height)
+        corners = ((0.0, -SINK), (THREAD_BASE / 2, rise), (THREAD_BASE, -SINK))
+        return tuple((dz, core_radius(z + dz) + out) for dz, out in corners)
+
+    return helical_ridge(THREAD_FROM_NARROW, LENGTH - THREAD_FROM_WIDE - THREAD_BASE, pitch, profile)
+
+
+def tapped_thread() -> cq.Solid:
+    """The 1/4-20 thread's teeth, pointing into the bore from the narrow end up to the drive socket."""
+    base = TAP_PITCH * 0.875  # sharp-V root truncated to the UNC flat
+    teeth = ((0.0, TAP_MAJOR_D / 2 + SINK), (base / 2, TAP_MINOR_D / 2), (base, TAP_MAJOR_D / 2 + SINK))
+    return helical_ridge(0.0, LENGTH - HEX_DEPTH - base, TAP_PITCH, lambda _z, _angle: teeth)
+
+
 def insert(pitch: float = PITCH, height: float = THREAD_HEIGHT) -> cq.Shape:
     """Body, lobed thread, through bore and the drive hex in the wide end."""
     body = cq.Solid.makeCone(CORE_NARROW_D / 2, CORE_WIDE_D / 2, LENGTH)
-    bore = cq.Solid.makeCylinder(BORE_D / 2, LENGTH)
+    bore = cq.Solid.makeCylinder(TAP_MAJOR_D / 2, LENGTH - HEX_DEPTH)  # the hex flats sit inside the thread diameter
     drive = (cq.Workplane("XY").workplane(offset=LENGTH - HEX_DEPTH).polygon(6, HEX_FLATS / math.cos(math.pi / 6))
              .extrude(HEX_DEPTH).val())
     assert isinstance(drive, cq.Shape)
-    return body.fuse(thread(pitch, height)).cut(bore).cut(drive).clean()
+    return body.fuse(thread(pitch, height)).cut(bore).fuse(tapped_thread()).cut(drive)
 
 
 def main() -> None:
