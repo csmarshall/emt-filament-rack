@@ -39,6 +39,8 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 
 ## Print order
 
+For the first test, open [`models/test_print_U1_ASA.3mf`](models/test_print_U1_ASA.3mf) in Snapmaker Orca with File > Open Project: the insert coupon, one foot plug and the author's test socket (about 58 g, 2 h 24 m as sliced). It uses the stock Generic ASA profile (260 C, 90 C textured PEI), 6 walls and a 5 mm brim; there is no stock ASA-CF profile, so check your spool's label and use a hardened nozzle. It slices in Snapmaker Orca's command line; it has not been printed.
+
 1. `emt_5_inch_test_cap.stl`, and push a real piece of your conduit into it. Then `models/insert_coupon.stl`, to find the pilot hole your insert wants (7.0 to 9.0 mm in 0.25 steps; the clipped corner is the 7.0 end).
 2. One 4-way tee, one 5-way and one foot plug (collar down); test-fit again.
 3. The full batch.
@@ -51,6 +53,7 @@ The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and
 uv sync
 uv run python -m tools.make_cut_sheet     # docs/CUT_SHEET.md and the tables above
 uv run python -m tools.make_foot_plug     # models/*.stl and *.step; --pilot sets the insert hole
+uv run python -m tools.make_test_print    # the U1 test plate; reads the profiles inside Snapmaker Orca
 uv run python -m tools.make_diagrams      # needs OpenSCAD
 uv run pytest
 ```

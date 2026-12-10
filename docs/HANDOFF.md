@@ -39,7 +39,7 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 6. Set screws: the sockets already have the author's holes for 4 mm screws, so do not drill a second set. Screw length and type, and whether the screws also go into the conduit, are undecided.
 7. Cross-bracing: not designed.
 8. Strength of the horizontal sockets under shelf load: not analysed.
-9. Print settings for ASA-CF: not verified, so no 3MF projects are shipped.
+9. Print settings for ASA-CF: not verified. The one shipped 3MF is a test plate on the stock Generic ASA profile, checked by slicing only.
 
 ## Optional change
 

@@ -17,6 +17,12 @@ path = "docs/images/**"
 SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
+# The test plate holds our parts beside matttheamateur's test socket.
+[[annotations]]
+path = "models/test_print_U1_ASA.3mf"
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0"
+
 [[annotations]]
 path = "third_party/matttheamateur-emt-connectors/**"
 SPDX-FileCopyrightText = "matttheamateur"
