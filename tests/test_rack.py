@@ -1,17 +1,26 @@
 """Model counts, STL measurements, and a fit check of the model against the author's meshes."""
+from functools import cache
 from typing import cast
 
 import cadquery as cq
 import numpy as np
 import pytest
+import trimesh
 
 from rack import connectors, model
 from rack.model import INCH, Params
+from tools import make_insert_ref
 from tools.make_cut_sheet import ROOT, readme_with_tables, sheet
 from tools.make_diagrams import scad
-from tools.make_foot_plug import COUPON_PILOTS, coupon, plug
+from tools.make_foot_plug import RECESS, STOP_D, plug
 
 P = Params()
+
+
+@cache
+def built(ribs: bool = True) -> cq.Workplane:
+    """The plug, built once per variant: the threaded boolean is slow and memory hungry."""
+    return plug(P, ribs=ribs)
 
 
 def test_design_counts() -> None:
@@ -100,7 +109,7 @@ def test_unbuildable_spans_are_refused(bad: dict) -> None:
 
 def plug_points_inside(lift: float, ribs: bool) -> np.ndarray:
     """Plug surface points (about the plug axis) inside a bottom connector, with the plug `lift` mm above its design seat."""
-    shape = cast(cq.Shape, plug(P, ribs=ribs).val())
+    shape = cast(cq.Shape, built(ribs).val())
     points = np.array([v.toTuple() for v in shape.tessellate(0.02, 0.05)[0]])
     needed, found = model.socket_directions(P), []
     for node in model.nodes(P):
@@ -124,12 +133,47 @@ def test_plug_seats_in_every_bottom_socket() -> None:
     assert len(plug_points_inside(1.0, ribs=False)) > 0
 
 
-def test_plug_and_coupon_are_single_solids() -> None:
-    """Both export as one valid body."""
-    for part in (plug(P), coupon()):
-        assert part.solids().size() == 1
-        assert cast(cq.Shape, part.val()).isValid()
-    assert (COUPON_PILOTS[0], COUPON_PILOTS[-1], len(COUPON_PILOTS)) == (7.0, 9.0, 9)
+def test_plug_is_a_single_solid() -> None:
+    """It exports as one valid body."""
+    part = built()
+    assert part.solids().size() == 1
+    assert cast(cq.Shape, part.val()).isValid()
+
+
+@cache
+def plug_mesh() -> trimesh.Trimesh:
+    """Fine tessellation of the plug."""
+    vertices, triangles = cast(cq.Shape, built().val()).tessellate(0.01, 0.1)
+    return trimesh.Trimesh([v.toTuple() for v in vertices], triangles)
+
+
+def insert_points_in_plug(turn: float) -> int:
+    """Surface points of the insert, seated flush and turned `turn` degrees without moving along, inside the plug."""
+    part = make_insert_ref.insert().rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), 180).translate(cq.Vector(0, 0, RECESS + make_insert_ref.LENGTH))
+    outer = np.array([v.toTuple() for v in part.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), turn).tessellate(0.05, 0.2)[0]])
+    outer = outer[np.hypot(outer[:, 0], outer[:, 1]) > 3.5]  # the outside of the insert, not its internal thread
+    return int(plug_mesh().contains(outer).sum())
+
+
+def test_insert_fits_recessed_in_the_cavity() -> None:
+    """Seated the insert touches no plastic; turned without advancing, its thread would collide."""
+    assert insert_points_in_plug(0) == 0
+    assert insert_points_in_plug(60) > 0
+
+
+def test_stud_passes_right_through() -> None:
+    """A 1/4 inch rod on the axis, beyond the insert, meets no plastic."""
+    rod = cq.Solid.makeCylinder(0.25 * INCH / 2, 20, cq.Vector(0, 0, RECESS + make_insert_ref.LENGTH))
+    assert cast(cq.Shape, built().val()).intersect(rod).Volume() == pytest.approx(0, abs=1e-6)
+
+
+def test_lip_stops_the_insert() -> None:
+    """Just past the seated insert's narrow end there is plastic inside that end's own diameter."""
+    assert STOP_D < make_insert_ref.CORE_NARROW_D
+    radius = (STOP_D + make_insert_ref.CORE_NARROW_D) / 4
+    shape = cast(cq.Solid, built().solids().val())
+    above = RECESS + make_insert_ref.LENGTH + 0.5
+    assert shape.isInside(cq.Vector(radius, 0, above), 1e-4)
 
 
 def test_diagram_source_covers_every_part() -> None:

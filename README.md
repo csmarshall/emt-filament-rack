@@ -32,16 +32,16 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 
 ## Assembly
 
-- Bottom frame: a full rectangle. Screw an insert nut into each foot plug from the collar end, press the plug up into each of the six bottom sockets, and thread a foot into the insert. If a plug is loose, a 4 mm screw through the connector's hole keeps it in.
+- Bottom frame: a full rectangle. Screw an insert nut, narrow end first, into each foot plug from the collar end until it stops (its end then sits 0.5 mm inside the collar face), press the plug up into each of the six bottom sockets, and thread a foot into the insert. If a plug is loose, a 4 mm screw through the connector's hole keeps it in.
 - 4-way tees go at the four corners of every level (vertical pair, one width rail, one depth rail); 5-ways at the two middle posts (vertical pair, two width rails, one depth rail). Rotating a part covers every position, so nothing is mirrored.
 - On the top level the upward sockets stay empty.
 - Spools stand on edge across the front and back width rails, 178 mm apart. A spool under about 161 mm across would drop between them.
 
 ## Print order
 
-For the first test, open [`models/test_print_U1_ASA.3mf`](models/test_print_U1_ASA.3mf) in Snapmaker Orca with File > Open Project: the insert coupon, one foot plug and the author's test socket (about 58 g, 2 h 24 m as sliced). It uses the stock Generic ASA profile (260 C, 90 C textured PEI), 6 walls and a 5 mm brim; there is no stock ASA-CF profile, so check your spool's label and use a hardened nozzle. It slices in Snapmaker Orca's command line; it has not been printed.
+For the first test, open [`models/test_print_U1_ASA.3mf`](models/test_print_U1_ASA.3mf) in Snapmaker Orca with File > Open Project: one foot plug (screw the insert into it) and the author's test socket (press the plug into it). It uses the stock Generic ASA profile (260 C, 90 C textured PEI), 6 walls and a 5 mm brim; there is no stock ASA-CF profile, so check your spool's label and use a hardened nozzle. It slices in Snapmaker Orca's command line; it has not been printed.
 
-1. `emt_5_inch_test_cap.stl`, and push a real piece of your conduit into it. Then `models/insert_coupon.stl`, to find the pilot hole your insert wants (7.0 to 9.0 mm in 0.25 steps; the clipped corner is the 7.0 end).
+1. `emt_5_inch_test_cap.stl`, and push a real piece of your conduit into it.
 2. One 4-way tee, one 5-way and one foot plug (collar down); test-fit again.
 3. The full batch.
 
@@ -52,7 +52,7 @@ The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and
 ```sh
 uv sync
 uv run python -m tools.make_cut_sheet     # docs/CUT_SHEET.md and the tables above
-uv run python -m tools.make_foot_plug     # models/*.stl and *.step; --pilot sets the insert hole
+uv run python -m tools.make_foot_plug     # models/foot_plug*.stl and .step; --pitch sets the thread
 uv run python -m tools.make_test_print    # the U1 test plate; reads the profiles inside Snapmaker Orca
 uv run python -m tools.make_diagrams      # needs OpenSCAD
 uv run pytest

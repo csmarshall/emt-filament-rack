@@ -1,4 +1,4 @@
-"""One Snapmaker U1 test plate (.3mf): insert-hole coupon, foot plug and the author's test socket, in ASA.
+"""One Snapmaker U1 test plate (.3mf): one foot plug and the author's test socket, in ASA.
 
 Adapted from tools/make_u1_project.py in csmarshall/filament-rack-addon-brackets. There is no stock ASA-CF preset, so
 the plate uses Generic ASA; check the temperatures against your spool's label and use a hardened nozzle.
@@ -26,7 +26,7 @@ PRINTER = "Snapmaker U1 (0.4 nozzle)"
 PROCESS = "0.20mm Standard @Snapmaker U1 (0.4 nozzle)"
 FILAMENT = "Generic ASA @U1 0.4 nozzle"
 SLOTS = 4  # every slot ASA, so any toolhead can be mapped at print time
-# Six loops make the plug's 4.9 mm wall solid; the coupon shares them so the hole size it finds carries over.
+# Six loops make the plug's wall around the thread solid.
 OVERRIDES = {
     "wall_loops": "6",
     "wall_generator": "arachne",
@@ -92,9 +92,8 @@ def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
     """Name, mesh as printed (centred, on z=0) and bed position of each part."""
     socket = trimesh.load_mesh(connectors.STL_DIR / "emt_5_inch_test_cap.stl")
     socket.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # mouth up
-    parts = [("insert_coupon", trimesh.load_mesh(ROOT / "models" / "insert_coupon.stl"), (135.0, 110.0)),
-             ("foot_plug", trimesh.load_mesh(ROOT / "models" / "foot_plug.stl"), (110.0, 160.0)),
-             ("test_socket", socket, (160.0, 160.0))]
+    parts = [("foot_plug", trimesh.load_mesh(ROOT / "models" / "foot_plug.stl"), (105.0, 135.0)),
+             ("test_socket", socket, (175.0, 135.0))]
     for name, mesh, _ in parts:
         if not mesh.is_watertight:
             raise ValueError(f"{name} is not watertight")
