@@ -25,7 +25,7 @@ def tables(p: Params) -> str:
     total = sum(r.cut * r.qty for r in rows)
     total_line = (f'{sum(r.qty for r in rows)} pieces, {total / INCH:.1f}" of conduit, {len(model.pack(p))} sticks of '
               f'{p.stick / INCH / 12:g} ft with a {p.kerf / INCH:g}" kerf. Top shelf rail centres are '
-              f'{p.level_z(p.shelves) / INCH:.1f}" above the foot-cap base (calculated).')
+              f'{p.level_z(p.shelves) / INCH:.1f}" above the bottom of the foot plugs, before adding the leveling feet (calculated).')
     lines += ["", total_line, "", "| Printed part | Qty |", "|---|---|"]
     lines += [f"| {name} | {qty} |" for name, qty in model.part_counts(p).items()]
     return "\n".join(lines)

@@ -1,6 +1,6 @@
 """Render the assembled and exploded rack with OpenSCAD, using the real connector STLs.
 
-Foot caps are drawn as a plain 38 mm x cap-height cylinder until the cap model is in the repo.
+The foot plugs are the real model; leveling feet are not drawn.
 
 Usage: uv run python -m tools.make_diagrams [design options] [--out DIR] [--openscad PATH]
 """
@@ -21,8 +21,7 @@ from tools.make_cut_sheet import ROOT, add_design_args, params_from
 log = logging.getLogger("diagrams")
 
 EXPLODE = 1.35  # node spacing multiplier in the exploded view
-CAP_FLANGE = 38.0
-COLOURS = {"4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot cap": "[0.2,0.2,0.2]"}
+COLOURS = {"4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot plug": "[0.2,0.2,0.2]"}
 
 
 def cylinder(a: np.ndarray, b: np.ndarray, d: float, colour: str) -> str:
@@ -46,15 +45,18 @@ def scad(p: Params, spread: float) -> str:
         lines.append(f'color({COLOURS[kind]}) multmatrix({t.tolist()}) import("{stl}");')
     for pipe in model.pipes(p):
         a = np.array(p.position(pipe.start))
-        b = np.array(p.position(pipe.end)) if pipe.end else a - [0, 0, pipe.span]
+        b = np.array(p.position(pipe.end))
         along = (b - a) / np.linalg.norm(b - a)
         mid = a + along * (p.cube + p.cut(pipe.span)) / 2
         half = along * p.cut(pipe.span) / 2
         shift = mid * (spread - 1)
         lines.append(cylinder(mid - half + shift, mid + half + shift, p.conduit_od, "[0.72,0.74,0.77]"))
-        if pipe.end is None:
-            top = np.array([a[0], a[1], p.cap_height]) * spread
-            lines.append(cylinder(top - [0, 0, p.cap_height], top, CAP_FLANGE, COLOURS["foot cap"]))
+    plug_stl = (ROOT / "models" / "foot_plug.stl").as_posix()
+    for node in model.nodes(p):
+        if node[2] == 0:
+            x, y, _ = np.array(p.position(node)) * spread
+            drop = (spread - 1) * p.position(node)[2]
+            lines.append(f'color({COLOURS["foot plug"]}) translate([{x},{y},{drop}]) import("{plug_stl}");')
     return "\n".join(lines) + "\n"
 
 

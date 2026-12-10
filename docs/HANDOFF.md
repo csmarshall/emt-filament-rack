@@ -17,9 +17,10 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 | Kerf | 1/8" | assumed | A tube cutter loses less; a chop saw may differ. |
 | Cut length | span - 26 mm | calculated | |
 | Counts, cut list, 7 sticks | see CUT_SHEET.md | calculated | 746.8" plus kerfs cannot fit 6 sticks, so 7 is the minimum. |
-| Top shelf height | about 58.5" | calculated | Uses the drafted foot cap's 55 mm height and 30 mm socket. |
-| Foot cap dimensions | 18.42 mm socket, 30 mm deep, 4 mm floor, 38 mm flange, 55 mm tall | assumed | From the written description; the draft files are not in the repo. |
-| Exposed stub above cap | about 20 mm | calculated | |
+| Top shelf height | about 55.7" | calculated | Above the bottom of the foot plugs; add the leveling foot height. |
+| Foot plug | 17.7 mm stem with six crush ribs to 18.15 mm, 25.5 mm long, 4 mm x 26 mm collar, bored through | calculated | Fit in a printed socket is untested. The foot replaces the foot cap and stubs of the original brief. |
+| Insert nut | Hillman 881673, 1/4-20 x 20 mm, headless, hex drive | assumed | Product page; outer thread diameter not listed. |
+| Insert pilot hole | 8.0 mm | assumed | The page lists 5/16" (7.94 mm) for wood. |
 | Spool size | 197 to 205 mm OD, 55 to 75 mm wide | assumed | |
 | Depth rail cut | 6.00" (178.4 mm between rail centres) | assumed | Chosen so the spool sits like on the printed-bracket rack; the brief's original was 8" centres. |
 | Spool centre above rail axis | about 63 mm (old rack: 65 mm) | calculated | 200 mm spool. |
@@ -30,14 +31,15 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 
 ## Open questions
 
-1. Insert nut pilot hole: unknown. `insert_pilot_d = 8.0` in the cap draft (not in this repo) is a placeholder until the 7.0 to 9.0 mm coupon is printed.
-2. Leveling foot: not chosen. The 3/8-16 POWERTEC foot does not fit the 1/4-20 insert.
-3. Foot cap socket (18.42 mm) against connectors (18.00 mm): harmonise after fit tests.
-4. Does the friction fit work at all in ASA-CF on the U1? ASA and CF change shrinkage; the author's fit was PETG.
-5. Set screws: the sockets already have the author's holes for 4 mm screws, so do not drill a second set. Screw length and type, and whether the screws also go into the conduit, are undecided.
-6. Cross-bracing: not designed.
-7. Strength of the horizontal sockets under shelf load: not analysed.
-8. Print settings for ASA-CF: not verified, so no 3MF projects are shipped.
+1. Insert nut pilot hole in ASA-CF: print the coupon. Too tight may split the 4.9 mm wall.
+2. Leveling foot: not chosen. Its nut or hex should bear on the plug's bottom face, so the load does not hang on the insert's threads. A stud up to about 29 mm fits.
+3. Press fit: whether 18.15 mm ribs grip without splitting the connector is untested; tune `RIB_TIP_D`.
+4. A retaining screw through the connector goes into the wall beside the insert; check it clears the insert's thread.
+5. Does the friction fit work at all in ASA-CF on the U1? ASA and CF change shrinkage; the author's fit was PETG.
+6. Set screws: the sockets already have the author's holes for 4 mm screws, so do not drill a second set. Screw length and type, and whether the screws also go into the conduit, are undecided.
+7. Cross-bracing: not designed.
+8. Strength of the horizontal sockets under shelf load: not analysed.
+9. Print settings for ASA-CF: not verified, so no 3MF projects are shipped.
 
 ## Optional change
 

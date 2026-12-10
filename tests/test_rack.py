@@ -1,4 +1,7 @@
 """Model counts, STL measurements, and a fit check of the model against the author's meshes."""
+from typing import cast
+
+import cadquery as cq
 import numpy as np
 import pytest
 
@@ -6,17 +9,18 @@ from rack import connectors, model
 from rack.model import INCH, Params
 from tools.make_cut_sheet import ROOT, readme_with_tables, sheet
 from tools.make_diagrams import scad
+from tools.make_foot_plug import COUPON_PILOTS, coupon, plug
 
 P = Params()
 
 
 def test_design_counts() -> None:
-    """The numbers in the design brief, with the depth rails changed to a 6 inch cut."""
-    assert model.part_counts(P) == {"4-way tee": 20, "5-way": 10, "foot cap": 6}
+    """The numbers in the design brief, with the depth rails at a 6 inch cut and foot plugs in place of stubs."""
+    assert model.part_counts(P) == {"4-way tee": 20, "5-way": 10, "foot plug": 6}
     assert [(round(r.span / INCH, 6), round(r.cut, 1), r.qty) for r in model.cut_list(P)] == [
-        (18, 431.2, 26), (12, 278.8, 18), (7.023622, 152.4, 15), (4, 75.6, 6)]
+        (18, 431.2, 26), (12, 278.8, 18), (7.023622, 152.4, 15)] 
     assert len(model.pack(P)) == 7
-    assert P.level_z(P.shelves) / INCH == pytest.approx(58.5, abs=0.05)
+    assert P.level_z(P.shelves) / INCH == pytest.approx(55.7, abs=0.05)
 
 
 def test_sticks_never_overfilled() -> None:
@@ -87,25 +91,59 @@ def test_placements_are_never_mirrored() -> None:
         assert np.linalg.det(t[:3, :3]) == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize("bad", [{"depth": 77.0}, {"pitch": 50.0}, {"stub": 80.0}])
+@pytest.mark.parametrize("bad", [{"depth": 77.0}, {"pitch": 50.0}])
 def test_unbuildable_spans_are_refused(bad: dict) -> None:
-    """Connector arms would collide, or the stub could not seat in both parts."""
+    """Connector arms would collide."""
     with pytest.raises(ValueError):
         Params(**bad)
 
 
+def plug_points_inside(lift: float, ribs: bool) -> np.ndarray:
+    """Plug surface points (about the plug axis) inside a bottom connector, with the plug `lift` mm above its design seat."""
+    shape = cast(cq.Shape, plug(P, ribs=ribs).val())
+    points = np.array([v.toTuple() for v in shape.tessellate(0.02, 0.05)[0]])
+    needed, found = model.socket_directions(P), []
+    for node in model.nodes(P):
+        if node[2]:
+            continue
+        kind = model.connector_kind(P, node)
+        mesh = connectors.load(connectors.FILES[kind]).copy()
+        mesh.apply_transform(connectors.placement(kind, needed[node], P.position(node)))
+        x, y, _ = P.position(node)
+        found.append(points[mesh.contains(points + [x, y, lift])])
+    return np.vstack(found)
+
+
+def test_plug_seats_in_every_bottom_socket() -> None:
+    """In the author's meshes only the ribs interfere; raised 1 mm, the collar hits the socket mouth."""
+    seat = -0.2  # the author's mouth faces sit 3.85 to 4.05 mm above the design seat plane
+    assert len(plug_points_inside(seat, ribs=False)) == 0
+    ribbed = plug_points_inside(seat, ribs=True)
+    assert len(ribbed) > 0
+    assert np.hypot(ribbed[:, 0], ribbed[:, 1]).min() > 8.8
+    assert len(plug_points_inside(1.0, ribs=False)) > 0
+
+
+def test_plug_and_coupon_are_single_solids() -> None:
+    """Both export as one valid body."""
+    for part in (plug(P), coupon()):
+        assert part.solids().size() == 1
+        assert cast(cq.Shape, part.val()).isValid()
+    assert (COUPON_PILOTS[0], COUPON_PILOTS[-1], len(COUPON_PILOTS)) == (7.0, 9.0, 9)
+
+
 def test_diagram_source_covers_every_part() -> None:
-    """One mesh per connector and one cylinder per pipe and cap."""
+    """One mesh per connector and foot plug, one cylinder per pipe."""
     text = scad(P, 1.0)
-    assert text.count("import(") == len(model.nodes(P))
-    assert text.count("cylinder(") == len(model.pipes(P)) + model.part_counts(P)["foot cap"]
+    assert text.count("import(") == len(model.nodes(P)) + model.part_counts(P)["foot plug"]
+    assert text.count("cylinder(") == len(model.pipes(P))
 
 
 def test_spare_sockets_point_up() -> None:
     """On the top level the only unused socket faces up, as the docs say."""
     needed, used = model.socket_directions(P), model.directions(P)
     for node in model.nodes(P):
-        assert needed[node] - used[node] <= {(0, 0, 1)}
+        assert needed[node] - used[node] <= ({(0, 0, 1), (0, 0, -1)} if node[2] == 0 else {(0, 0, 1)})
         assert len(needed[node]) == len(connectors.kind_sockets(model.connector_kind(P, node)))
 
 

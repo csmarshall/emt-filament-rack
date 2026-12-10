@@ -1,8 +1,8 @@
 [project]
 name = "emt-filament-rack"
 version = "0.1.0"
-requires-python = ">=3.11"
-dependencies = ["numpy", "trimesh", "scipy", "shapely", "networkx", "rtree"]
+requires-python = ">=3.11,<3.13"
+dependencies = ["numpy", "trimesh", "scipy", "shapely", "networkx", "rtree", "cadquery>=2.4"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "mypy"]
