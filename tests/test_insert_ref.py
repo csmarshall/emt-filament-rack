@@ -18,3 +18,4 @@ def test_four_lobes_with_open_gaps() -> None:
         at = lambda c: np.abs((azimuth - c + 180) % 360 - 180) < 0.5
         assert rise[at(centre)].max() == pytest.approx(ref.THREAD_HEIGHT, abs=0.03)
         assert rise[at(centre + 45)].max() < 0.05
+        assert rise[at(centre + 20)].max() == pytest.approx(ref.THREAD_HEIGHT, abs=0.03)  # blunt: still full height off-centre

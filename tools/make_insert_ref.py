@@ -26,7 +26,8 @@ THREAD_BASE = 1.6
 THREAD_HEIGHT = 1.66  # off the tapered body
 PETALS = 4  # the thread is interrupted into four lobes, seen from above
 PETAL_WIDTH = 5.6  # each lobe, seen from the side, taken where it leaves the body
-STEPS_PER_TURN = 96  # facets round the helix; a multiple of PETALS, so lobe centres and gaps are hit exactly
+PETAL_TIP_WIDTH = 4.0  # assumed, judged from Charles's end-on photo: the tips are broad and blunt
+STEPS_PER_TURN = 144  # facets round the helix; a multiple of PETALS, so lobe centres and gaps are hit exactly
 PITCH = 3.0  # assumed, judged from the product photo
 BORE_D = 5.1  # assumed: tap-drill size for 1/4-20
 HEX_FLATS = 6.5  # assumed
@@ -39,12 +40,26 @@ def core_radius(z: float) -> float:
     return CORE_NARROW_D / 2 + (CORE_WIDE_D - CORE_NARROW_D) / 2 * z / LENGTH
 
 
-def lobe(angle: float) -> float:
-    """Share of the full thread height at this angle: 1 mid-lobe, 0 between lobes (outline shape assumed)."""
-    half = math.asin(PETAL_WIDTH / 2 / core_radius(LENGTH / 2))
+def lobe_rise(angle: float, core: float, height: float) -> float:
+    """How far the thread stands off a body of radius `core` at this angle.
+
+    Seen from the end each lobe is a blunt trapezoid: PETAL_WIDTH where it leaves the body, a broad PETAL_TIP_WIDTH
+    arc `height` further out, straight flanks between.
+    """
     step = 2 * math.pi / PETALS
-    u = ((angle + step / 2) % step - step / 2) / half
-    return max(0.0, 1 - u * u)
+    theta = abs((angle + step / 2) % step - step / 2)
+    tip = core + height
+    base_x, base_y = math.sqrt(core**2 - (PETAL_WIDTH / 2) ** 2), PETAL_WIDTH / 2
+    tip_x, tip_y = math.sqrt(tip**2 - (PETAL_TIP_WIDTH / 2) ** 2), PETAL_TIP_WIDTH / 2
+    if theta <= math.atan2(tip_y, tip_x):
+        return height
+    if theta >= math.atan2(base_y, base_x):
+        return 0.0
+    # Where the ray at theta crosses the flank from the base corner to the tip corner.
+    slope = math.tan(theta)
+    along = (slope * base_x - base_y) / ((tip_y - base_y) - slope * (tip_x - base_x))
+    x = base_x + along * (tip_x - base_x)
+    return max(0.0, x / math.cos(theta) - core)
 
 
 def thread(pitch: float, height: float) -> cq.Solid:
@@ -56,7 +71,7 @@ def thread(pitch: float, height: float) -> cq.Solid:
         z = start + (end - start) * i / count
         angle = 2 * math.pi * (z - start) / pitch
         ring = []
-        for dz, rise in ((0.0, -SINK), (THREAD_BASE / 2, height * lobe(angle)), (THREAD_BASE, -SINK)):
+        for dz, rise in ((0.0, -SINK), (THREAD_BASE / 2, lobe_rise(angle, core_radius(z + THREAD_BASE / 2), height)), (THREAD_BASE, -SINK)):
             radius = core_radius(z + dz) + rise
             ring.append(cq.Vector(radius * math.cos(angle), radius * math.sin(angle), z + dz))
         rings.append(ring)
