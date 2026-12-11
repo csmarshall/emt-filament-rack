@@ -20,7 +20,7 @@ All lengths are centre to centre, as `rack.model.Params` has them; the page show
 ## Half shelves
 - Always above the full shelves. They share one uncut post section per post, from the top full shelf to a top frame of 3-way corners and 4-way tee middles. The section's centre-to-centre length is `half shelves x small`.
 - The top frame counts as one of the half shelves. N half shelves are N-1 sliding shelves plus the top frame. With 0, the top full shelf is the top frame, as today.
-- A half shelf is a front and a back width rail per bay, no depth rails (builder's call, stated to the user).
+- A sliding half shelf is a front and a back width rail per bay, no depth rails (builder's call, stated to the user). The top frame keeps its depth rails, so no socket is left open.
 - Sliding parts: bore 18.5 over the post, 18.2 socket(s) for the rail, 2.6 mm M3 set screw holes. Corner posts use the author's through tee, modified. Middle posts need two opposite sockets, made from the author's through 5-way with the third socket unused or removed.
 
 ## Outputs
