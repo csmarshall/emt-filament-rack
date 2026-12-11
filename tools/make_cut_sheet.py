@@ -8,7 +8,7 @@ from pathlib import Path
 
 from rack import log as rack_log
 from rack import model
-from rack.model import INCH, Params
+from rack.model import INCH, Level, Params
 
 log = logging.getLogger("cut_sheet")
 
@@ -25,7 +25,7 @@ def tables(p: Params) -> str:
     total = sum(r.cut * r.qty for r in rows)
     total_line = (f'{sum(r.qty for r in rows)} pieces, {total / INCH:.1f}" of conduit, {len(model.pack(p))} sticks of '
               f'{p.stick / INCH / 12:g} ft with a {p.kerf / INCH:g}" kerf. Top shelf rail centres are '
-              f'{p.level_z(p.shelves) / INCH:.1f}" above the bottom of the foot plugs, before adding the leveling feet (calculated).')
+              f'{p.level_z(len(p.frames) - 1) / INCH:.1f}" above the bottom of the foot plugs, before adding the leveling feet (calculated).')
     lines += ["", total_line, "", "| Printed part | Qty |", "|---|---|"]
     lines += [f"| {name} | {qty} |" for name, qty in model.part_counts(p).items()]
     return "\n".join(lines)
@@ -53,7 +53,10 @@ def readme_with_tables(text: str, p: Params) -> str:
 
 def params_from(args: argparse.Namespace) -> Params:
     """Params from command-line options."""
-    return Params(bays=args.bays, shelves=args.shelves, pitch=args.pitch_in * INCH, depth=Params.depth if args.depth_in is None else args.depth_in * INCH)
+    levels = (Level(),) * args.shelves + (Level("half"),) * args.half
+    return Params(bays=args.bays, levels=levels, pitch=args.pitch_in * INCH,
+                  depth=Params.depth if args.depth_in is None else args.depth_in * INCH,
+                  half_depth=None if args.half_depth_in is None else args.half_depth_in * INCH, raised=not args.no_raised)
 
 
 def add_design_args(parser: argparse.ArgumentParser) -> None:
@@ -63,6 +66,9 @@ def add_design_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--shelves", type=int, default=d.shelves)
     parser.add_argument("--pitch-in", type=float, default=d.pitch / INCH)
     parser.add_argument("--depth-in", type=float, help=f"front-to-back rail spacing, centre to centre (default {d.depth / INCH:.2f})")
+    parser.add_argument("--half", type=int, default=0, help="half levels above the full ones")
+    parser.add_argument("--half-depth-in", type=float, help="depth of a half level (default half the depth)")
+    parser.add_argument("--no-raised", action="store_true", help="sit the first level on the feet")
     parser.add_argument("--log-level", help="DEBUG, INFO, ... (default: LOG_LEVEL or INFO)")
 
 

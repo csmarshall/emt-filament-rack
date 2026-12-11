@@ -3,14 +3,26 @@
 Every count, cut length and diagram is derived from this model. Axes: x is width, y is depth (front to back), z is up. Units are mm.
 """
 import logging
+import math
 from collections import Counter
 from dataclasses import dataclass
+from functools import cache
+from typing import Literal
 
 log = logging.getLogger(__name__)
 
 INCH = 25.4
-Node = tuple[int, int, int]  # (post column, row: 0 front / 1 back, level: 0 = bottom frame)
+Node = tuple[int, int, int]  # (post column, row: 0 front / 1 back / 2 clamp on a depth rail, level: 0 = bottom frame)
 Direction = tuple[int, int, int]
+CLAMP = "sliding clamp"
+
+
+@dataclass(frozen=True)
+class Level:
+    """One shelf level. A half level is half the depth, against the back. `bays` of None means every bay."""
+
+    kind: Literal["full", "half"] = "full"
+    bays: tuple[bool, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -18,7 +30,7 @@ class Params:
     """Design inputs. Spans are centre-to-centre."""
 
     bays: int = 2
-    shelves: int = 4
+    levels: tuple[Level, ...] = (Level(),) * 4  # above the bottom frame; not raised: the first one is the bottom frame
     bay_width: float = 18 * INCH
     depth: float = 6 * INCH + 26.0  # 6" cut: seats a spool at about the height the printed-bracket rack did
     leg: float = 18 * INCH  # bottom frame to shelf 1
@@ -29,15 +41,60 @@ class Params:
     plug_collar: float = 4.0  # foot plug collar below the bottom socket mouth
     stick: float = 120 * INCH
     kerf: float = INCH / 8
+    half_depth: float | None = None  # None: half of depth
+    raised: bool = True
 
     def __post_init__(self) -> None:
-        if self.bays < 1 or self.shelves < 1:
-            raise ValueError("bays and shelves must be at least 1")
+        for name in ("bay_width", "depth", "leg", "pitch"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{name} must be a number")
+        if self.bays < 1 or not self.levels:
+            raise ValueError("bays and levels must be at least 1")
         arm = self.cube / 2 + self.socket_depth
         minimum = dict.fromkeys(("bay_width", "depth", "leg", "pitch"), 2 * arm)  # closer, and two connectors collide
         for name, low in minimum.items():
             if not low <= getattr(self, name) <= self.stick + self.cube:
                 raise ValueError(f"{name} must be at least {low:g} mm and cut from one stick")
+        self._check_levels(arm)
+
+    def _check_levels(self, arm: float) -> None:
+        kinds = [level.kind for level in self.frames]
+        if kinds[0] != "full":
+            raise ValueError("the bottom level must be a full level")
+        if kinds != sorted(kinds):  # "full" sorts before "half"
+            raise ValueError("full levels must all be below the half levels")
+        for index, level in enumerate(self.levels):
+            if level.kind not in ("full", "half"):
+                raise ValueError(f"level kind {level.kind!r} is not full or half")
+            if level.bays is None:
+                continue
+            if len(level.bays) != self.bays or not any(level.bays):
+                raise ValueError(f"each level needs {self.bays} bay switches with at least one on")
+            if level.kind == "full" and index < len(self.levels) - 1 and not all(level.bays):
+                raise ValueError("only half levels and the top level can have bays switched off")
+        if "half" in kinds:
+            front = self.depth - self.half  # the clamp is a cube wide and sits clear of the front connector
+            if not (self.half >= 2 * arm and front >= arm + self.cube / 2):
+                raise ValueError(f"half_depth must be {2 * arm:g} to {self.depth - arm - self.cube / 2:g} mm")
+
+    @property
+    def half(self) -> float:
+        """Depth of a half level."""
+        return self.depth / 2 if self.half_depth is None else self.half_depth
+
+    @property
+    def frames(self) -> tuple[Level, ...]:
+        """Every level from the bottom frame up."""
+        return (Level(), *self.levels) if self.raised else self.levels
+
+    @property
+    def shelves(self) -> int:
+        """Levels as the user counts them: those above the bottom frame when raised."""
+        return len(self.levels)
+
+    def bays_on(self, level: int) -> tuple[bool, ...]:
+        """Which bays a level of `frames` spans."""
+        return self.frames[level].bays or (True,) * self.bays
 
     def cut(self, span: float) -> float:
         """Cut length for a centre-to-centre span."""
@@ -46,12 +103,15 @@ class Params:
     def level_z(self, level: int) -> float:
         """Height of a level's connector centres above the foot plug's bottom face; the leveling foot adds to this."""
         bottom = self.plug_collar + self.socket_depth + self.cube / 2
-        return bottom if level == 0 else bottom + self.leg + (level - 1) * self.pitch
+        if level == 0:
+            return bottom
+        return bottom + (self.leg + (level - 1) * self.pitch if self.raised else level * self.pitch)
 
     def position(self, node: Node) -> tuple[float, float, float]:
         """Connector centre of a node."""
         column, row, level = node
-        return (column * self.bay_width, row * self.depth, self.level_z(level))
+        front = self.depth - self.half if row == 2 or (row == 0 and self.frames[level].kind == "half") else 0.0
+        return (column * self.bay_width, self.depth if row == 1 else front, self.level_z(level))
 
 
 @dataclass(frozen=True)
@@ -64,53 +124,93 @@ class Pipe:
     end: Node
 
 
-def nodes(p: Params) -> list[Node]:
-    """Every connector position."""
-    return [(c, r, lv) for c in range(p.bays + 1) for r in (0, 1) for lv in range(p.shelves + 1)]
+def column_top(p: Params, column: int) -> int:
+    """Highest level of `frames` that uses a post column, or -1."""
+    used = [lv for lv in range(len(p.frames)) if any(p.bays_on(lv)[max(column - 1, 0):column + 1])]
+    return used[-1] if used else -1
 
 
-def pipes(p: Params) -> list[Pipe]:
+def _clamped(p: Params, column: int) -> int | None:
+    """Level whose depth rail carries the clamp under this column's half-level front post, if it has one."""
+    full = sum(level.kind == "full" for level in p.frames)
+    return full - 1 if column_top(p, column) >= full else None
+
+
+@cache
+def nodes(p: Params) -> tuple[Node, ...]:
+    """Every connector and clamp position."""
+    out: list[Node] = []
+    for c in range(p.bays + 1):
+        out += [(c, r, lv) for r in (0, 1) for lv in range(column_top(p, c) + 1)]
+        clamp = _clamped(p, c)
+        if clamp is not None:
+            out.append((c, 2, clamp))
+    return tuple(out)
+
+
+@cache
+def pipes(p: Params) -> tuple[Pipe, ...]:
     """Every piece of conduit."""
     out: list[Pipe] = []
-    for c, r, lv in nodes(p):
-        if c < p.bays:
-            out.append(Pipe("width rail", p.bay_width, (c, r, lv), (c + 1, r, lv)))
-        if r == 0:
-            out.append(Pipe("depth rail", p.depth, (c, r, lv), (c, 1, lv)))
-        if lv < p.shelves:
-            use, span = ("leg", p.leg) if lv == 0 else ("vertical", p.pitch)
-            out.append(Pipe(use, span, (c, r, lv), (c, r, lv + 1)))
+    for lv in range(len(p.frames)):
+        for b, on in enumerate(p.bays_on(lv)):
+            if on:
+                out += [Pipe("width rail", p.bay_width, (b, r, lv), (b + 1, r, lv)) for r in (0, 1)]
+    for c in range(p.bays + 1):
+        top, clamp = column_top(p, c), _clamped(p, c)
+        for lv in range(top + 1):
+            half = p.frames[lv].kind == "half"
+            out.append(Pipe("half depth rail" if half else "depth rail", p.half if half else p.depth, (c, 0, lv), (c, 1, lv)))
+            if lv == top:
+                continue
+            use = "leg" if lv == 0 and p.raised else "vertical"
+            span = p.level_z(lv + 1) - p.level_z(lv)
+            for r in (0, 1):
+                out.append(Pipe(use, round(span, 6), (c, 2 if r == 0 and lv == clamp else r, lv), (c, r, lv + 1)))
     log.debug("model has %d pipes", len(out))
-    return out
+    return tuple(out)
 
 
 def directions(p: Params) -> dict[Node, set[Direction]]:
     """Which way conduit leaves each node."""
     out: dict[Node, set[Direction]] = {n: set() for n in nodes(p)}
     for pipe in pipes(p):
-        d = [(b > a) - (b < a) for a, b in zip(pipe.start, pipe.end, strict=True)]
+        a, b = p.position(pipe.start), p.position(pipe.end)
+        d = [(y - x > 1e-6) - (x - y > 1e-6) for x, y in zip(a, b, strict=True)]
         out[pipe.start].add((d[0], d[1], d[2]))
         out[pipe.end].add((-d[0], -d[1], -d[2]))
     return out
 
 
+@cache
 def socket_directions(p: Params) -> dict[Node, set[Direction]]:
-    """Sockets each connector must present: its conduit, plus a downward one on the bottom frame for the foot plug."""
-    return {n: d | {(0, 0, -1)} for n, d in directions(p).items()}
+    """Sockets each connector must present: its conduit, plus a downward one on the bottom frame for the foot plug.
+
+    Cached: do not change the result.
+    """
+    return {n: d | {(0, 0, -1)} if n[2] == 0 and n[1] != 2 else d for n, d in directions(p).items()}
+
+
+def kind_for(needed: set[Direction]) -> str:
+    """The connector that has exactly these socket directions."""
+    if len(needed) >= 4:
+        return "5-way" if len(needed) == 5 else "4-way tee"
+    if len(needed) == 2:
+        return "elbow"
+    return "tee" if any((-x, -y, -z) in needed for x, y, z in needed) else "3-way"
 
 
 def connector_kind(p: Params, node: Node) -> str:
-    """Corner posts take a 4-way tee and middle posts a 5-way; on the top level, with nothing above, a 3-way and a 4-way tee."""
-    corner, top = node[0] in (0, p.bays), node[2] == p.shelves
-    if top:
-        return "3-way" if corner else "4-way tee"
-    return "4-way tee" if corner else "5-way"
+    """The printed part at a node."""
+    return CLAMP if node[1] == 2 else kind_for(socket_directions(p)[node])
 
 
 def part_counts(p: Params) -> dict[str, int]:
     """Printed parts."""
     kinds = Counter(connector_kind(p, n) for n in nodes(p))
-    return {"3-way": kinds["3-way"], "4-way tee": kinds["4-way tee"], "5-way": kinds["5-way"], "foot plug": 2 * (p.bays + 1)}
+    out = {kind: kinds[kind] for kind in ("3-way", "4-way tee", "5-way")}
+    out |= {kind: kinds[kind] for kind in ("tee", "elbow", CLAMP) if kinds[kind]}
+    return out | {"foot plug": sum(n[2] == 0 and n[1] != 2 for n in nodes(p))}
 
 
 @dataclass(frozen=True)
