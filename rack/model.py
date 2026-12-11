@@ -44,6 +44,10 @@ class Params:
     half_depth: float | None = None  # None: half of depth
     half_pitch: float | None = None  # spacing of half levels; None: the same as `pitch`
     raised: bool = True
+    ballast: bool = False  # cross members on the bottom frame, a cinder block width apart, in every bay
+    block_length: float = 15.625 * INCH  # a nominal 8 x 8 x 16 cinder block, as built
+    block_width: float = 7.625 * INCH
+    block_height: float = 7.625 * INCH
 
     def __post_init__(self) -> None:
         for name in ("bay_width", "depth", "leg", "pitch", "stick", "half_pitch"):
@@ -61,6 +65,8 @@ class Params:
             if not low <= getattr(self, name) <= self.stick + self.cube:
                 raise ValueError(f"{name} must be at least {low:g} mm and cut from one stick")
         self._check_levels(arm)
+        if self.ballast:
+            self._check_ballast(arm)
 
     def _check_levels(self, arm: float) -> None:
         kinds = [level.kind for level in self.frames]
@@ -80,6 +86,22 @@ class Params:
         # the sliding clamp reaches as far along its rail as a connector arm, both ways
         if "half" in kinds and not 2 * arm <= self.half <= self.depth - 2 * arm:
             raise ValueError(f"half_depth must be {2 * arm:g} to {self.depth - 2 * arm:g} mm")
+
+    def _check_ballast(self, arm: float) -> None:
+        if not self.raised:
+            raise ValueError("a ballast shelf needs the raised bottom frame: unraised, that frame is a spool shelf")
+        if not all(math.isfinite(v) and v > 0 for v in (self.block_length, self.block_width, self.block_height)):
+            raise ValueError("the cinder block sizes must be above zero")
+        if self.block_length > self.bay_width:
+            raise ValueError(f"a {self.block_length:g} mm block is longer than the {self.bay_width:g} mm bay is wide")
+        if self.block_width > self.depth:
+            raise ValueError(f"a {self.block_width:g} mm block is wider than the {self.depth:g} mm bay is deep")
+        if self.block_height > self.cut(self.leg):
+            raise ValueError(f"a {self.block_height:g} mm block is taller than the {self.cut(self.leg):g} mm opening under the first shelf")
+        if self.block_width < 2 * arm:
+            raise ValueError("the two cross members would be closer together than a sliding clamp is long")
+        if self.bay_width - self.block_width < 4 * arm:  # each bar's clamp (arm long) must clear the corner connector (arm long)
+            raise ValueError("the cross members would hit the corner connectors")
 
     @property
     def half(self) -> float:
@@ -139,6 +161,48 @@ class Pipe:
     span: float
     start: Node
     end: Node
+
+
+@dataclass(frozen=True)
+class Bar:
+    """One ballast cross member: a bar from the front width rail to the back one at `x`, on the bottom frame at height `z`."""
+
+    x: float
+    y0: float
+    y1: float
+    z: float
+
+
+def ballast_bars(p: Params) -> tuple[Bar, ...]:
+    """Two bars in each bay, a block width apart and centred in it, each with a sliding clamp at both ends."""
+    if not p.ballast:
+        return ()
+    z = p.level_z(0)
+    return tuple(Bar(bay * p.bay_width + p.bay_width / 2 + side * p.block_width, 0.0, p.depth, z)
+                 for bay in range(p.bays) for side in (-0.5, 0.5))
+
+
+def pieces(p: Params) -> list[tuple[str, float]]:
+    """Every piece of conduit as (use, centre-to-centre span): the pipes and the ballast bars."""
+    return [(pipe.use, pipe.span) for pipe in pipes(p)] + [("ballast bar", bar.y1 - bar.y0) for bar in ballast_bars(p)]
+
+
+SOCKET_BORE = 18.2  # the printed sockets, mm
+SCREW_LENGTHS = (3, 4, 5, 6, 8, 10, 12, 16, 20)  # standard M3 set screw lengths, mm
+SCREW_BITE = 1.5  # how far the screw's point must reach beyond the wall to grip the conduit, mm
+
+
+def m3_screws(p: Params) -> dict[str, int]:
+    """M3 set screws to hold the rack: one per conduit end, two on each sliding clamp's rail, one per foot plug.
+
+    `length_mm` is the shortest standard length that clears a socket wall and still bites the conduit.
+    """
+    ends = sum(len(d) for d in directions(p).values()) + 2 * len(ballast_bars(p))  # sockets in use, and the bars' own ends
+    counts = part_counts(p)
+    clamps, plugs = 2 * counts.get(CLAMP, 0), counts["foot plug"]
+    need = (p.cube - SOCKET_BORE) / 2 + SCREW_BITE
+    return {"ends": ends, "clamps": clamps, "plugs": plugs, "count": ends + clamps + plugs,
+            "length_mm": next(n for n in SCREW_LENGTHS if n >= need)}
 
 
 def column_top(p: Params, column: int) -> int:
@@ -225,6 +289,7 @@ def connector_kind(p: Params, node: Node) -> str:
 def part_counts(p: Params) -> dict[str, int]:
     """Printed parts."""
     kinds = Counter(connector_kind(p, n) for n in nodes(p))
+    kinds[CLAMP] += 2 * len(ballast_bars(p))  # a sliding clamp at each end of every ballast bar
     out = {kind: kinds[kind] for kind in ("3-way", "4-way tee", "5-way")}
     out |= {kind: kinds[kind] for kind in ("tee", "elbow", CLAMP) if kinds[kind]}
     return out | {"foot plug": sum(n[2] == 0 and n[1] != 2 for n in nodes(p))}
@@ -244,17 +309,17 @@ def cut_list(p: Params) -> list[CutRow]:
     """Pieces grouped by length, longest first."""
     qty: Counter[float] = Counter()
     uses: dict[float, list[str]] = {}
-    for pipe in pipes(p):
-        span = round(pipe.span, 6)
+    for use, piece in pieces(p):
+        span = round(piece, 6)
         qty[span] += 1
-        if pipe.use not in uses.setdefault(span, []):
-            uses[span].append(pipe.use)
+        if use not in uses.setdefault(span, []):
+            uses[span].append(use)
     return [CutRow(s, p.cut(s), qty[s], tuple(sorted(uses[s]))) for s in sorted(qty, reverse=True)]
 
 
 def sticks_used(p: Params) -> float:
     """Conduit and kerfs as a fraction of sticks; `len(pack(p))` is the number to buy."""
-    return sum(p.cut(pipe.span) + p.kerf for pipe in pipes(p)) / p.stick
+    return sum(p.cut(span) + p.kerf for _, span in pieces(p)) / p.stick
 
 
 def spool_capacity(p: Params, width: float) -> dict[str, int]:
@@ -290,7 +355,7 @@ def spool_fit(diameter: float, rail_spacing: float, pitch: float, rail_od: float
 def pack(p: Params) -> list[list[float]]:
     """First-fit-decreasing packing of cuts onto sticks, one kerf between pieces."""
     sticks: list[list[float]] = []
-    for length in sorted((p.cut(pipe.span) for pipe in pipes(p)), reverse=True):
+    for length in sorted((p.cut(span) for _, span in pieces(p)), reverse=True):
         for stick in sticks:
             if sum(stick) + len(stick) * p.kerf + length <= p.stick:
                 stick.append(length)
