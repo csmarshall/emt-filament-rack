@@ -10,6 +10,7 @@
 <main>
 <form id="inputs" autocomplete="off">
   <h1>Rack builder</h1>
+  <p class="share"><a id="share" href="#" title="Click to copy the link to this rack">Link to this rack</a> <span id="copied" role="status"></span></p>
   <p id="status">Loading Python (first visit downloads several MB)…</p>
   <label>units <select id="units"><option value="in">imperial / US (inches)</option><option value="cm">metric (cm)</option></select></label>
   <h2>Cut lengths of conduit (<span class="u">in</span>)</h2>
@@ -35,7 +36,6 @@
 </form>
 <section>
   <p id="error" role="alert"></p>
-  <p class="share"><label>Link to this rack <input id="share" type="text" readonly> <button type="button" id="copy">Copy link</button></label></p>
   <p id="summary"></p>
   <div class="tables"><table id="parts"></table><table id="cuts"></table></div>
   <p id="capacity"></p>

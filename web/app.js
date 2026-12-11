@@ -90,7 +90,7 @@ function updateLink() {
   const link = web.encode_state(JSON.stringify(state));
   const query = link ? `#${link}` : "";
   history.replaceState(null, "", `${location.pathname}${location.search}${query}`);
-  $("share").value = `${location.origin}${location.pathname}${location.search}${query}`;
+  $("share").href = `${location.origin}${location.pathname}${location.search}${query}`;
 }
 
 // Each length field keeps its exact value in inches beside what it shows, so changing units never drifts.
@@ -387,11 +387,15 @@ async function start() {
   posts.show(posts.split());
   $("split_post").onclick = posts.toggle;
   $("join_post").onclick = posts.toggle;
-  $("copy").onclick = async () => {
-    $("share").select();
-    try { await navigator.clipboard.writeText($("share").value); $("copy").textContent = "Copied"; }
-    catch { $("copy").textContent = "Press Ctrl+C"; }
-    setTimeout(() => { $("copy").textContent = "Copy link"; }, 1500);
+  $("share").onclick = async (event) => { // copies the link instead of following it
+    event.preventDefault();
+    try {
+      await navigator.clipboard.writeText($("share").href);
+      $("copied").textContent = "Copied";
+    } catch {
+      $("copied").textContent = "Could not copy: right-click the link and copy its address";
+    }
+    setTimeout(() => { $("copied").textContent = ""; }, 2000);
   };
   $("add_full").onclick = () => {
     const firstHalf = levels.findIndex((l) => l.kind === "half");
