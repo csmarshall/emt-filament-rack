@@ -2,7 +2,7 @@
 
 The connectors are printed as modelled (a socket up where there is one, the rest lying horizontal), the foot plug
 collar down. About 6% of each connector faces down, mostly the tops of the 18 mm horizontal bores, so the plate turns
-tree supports on; set the support filament in the slicer to whatever releases cleanly from ASA.
+tree supports on for the connectors (not the plug); set the support filament in the slicer to whatever releases from ASA.
 
 Usage: uv run python -m tools.make_connector_plate [--profiles DIR] [--out FILE]
 """
@@ -39,6 +39,11 @@ OVERRIDES = {
 }
 
 
+# The plug's cavity has only a 1.9 mm thread groove and a 0.45 mm lip over it: supports there would fill the cavity
+# from the bed up and bond into the thread. Everything else keeps the plate's supports.
+PER_PART = {"foot_plug": {"enable_support": "0"}}
+
+
 def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
     """Name, mesh (centred, on z=0) and bed position of each part."""
     out = []
@@ -54,7 +59,7 @@ def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
 
 def build(out: Path, profiles: Path = plate.APP_PROFILES) -> None:
     """Write the plate."""
-    plate.write_plate(plate_parts(), profiles, out, OVERRIDES)
+    plate.write_plate(plate_parts(), profiles, out, OVERRIDES, PER_PART)
 
 
 def main() -> None:

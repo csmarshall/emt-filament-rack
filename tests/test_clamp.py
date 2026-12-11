@@ -28,3 +28,10 @@ def test_clamp() -> None:
         along = np.array([1.0, 0.0, 0.0]) if centre[1] == 13 else np.array([0.0, 1.0, 0.0])
         origins = [centre + along * (mc.SCREW_HOLE / 2 + e) for e in (-0.1, 0.1)]
         assert list(mesh.ray.intersects_any(origins, [[0, 0, 1]] * 2)) == [False, True], centre
+
+
+def test_the_clamps_set_screw_holes_are_marked_m3() -> None:
+    plain, marked = clamp.build(labels=False), clamp.build()
+    removed = plain.volume - marked.volume
+    assert 3 * 3 < removed < 3 * 40  # three holes, a few mm3 of letters each
+    assert marked.is_watertight

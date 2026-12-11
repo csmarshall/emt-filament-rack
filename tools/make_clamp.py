@@ -24,7 +24,7 @@ SOURCE = "emt_5_inch_through_tee.stl"
 THROUGH_BORE = 18.5  # slides on the conduit until the set screws bite
 
 
-def build() -> trimesh.Trimesh:
+def build(labels: bool = True) -> trimesh.Trimesh:
     """The clamp, in the source STL's frame: through bore along x, socket opening toward +y."""
     source = connectors.load(SOURCE)
     socket = connectors.sockets(source)[0]
@@ -33,12 +33,14 @@ def build() -> trimesh.Trimesh:
     ends = [connectors.Socket((side, 0, 0), 18.3, (high - low) / 2 + 1, (float(face), *axis_yz))
             for side, face in ((-1, low), (1, high))]
     cap, _, _ = coupon.source()
-    plugs, drills = [], []
+    plugs, drills, marks = [], [], []
     for opening in (socket, *ends):
         for axis, out in mc.set_screw_holes(source, opening):
             plugs.append(mc.cylinder(mc.STOCK_HOLE + 0.3, axis + out * (opening.bore / 2 - 0.1),
                                      axis + out * mc.wall_end(source, axis, out)))
             drills.append(mc.cylinder(mc.SCREW_HOLE, axis, axis + out * 20))
+            if labels:
+                marks.append(mc.screw_mark(opening, source, axis, out))
     bores = [mc.bore_cutter(cap, socket)]
     for end in ends:
         through = coupon.cutter(cap, end.depth, THROUGH_BORE)
@@ -48,7 +50,7 @@ def build() -> trimesh.Trimesh:
         bores.append(through)
     log.info("%d set screw holes", len(drills))
     filled = trimesh.boolean.union([source, *plugs], engine="manifold")
-    return trimesh.boolean.difference([filled, *bores, *drills], engine="manifold")
+    return trimesh.boolean.difference([filled, *bores, *drills, *marks], engine="manifold")
 
 
 def main() -> None:

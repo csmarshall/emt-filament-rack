@@ -39,9 +39,9 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
     return trimesh.creation.cylinder(radius=diameter / 2, segment=np.array([start, end]), sections=96)
 
 
-def label(text: str, centre: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
-    """Cutter for engraved text on the face at `centre`, readable from outside with the mouth up."""
-    plane = cq.Plane(origin=cq.Vector(*(centre - out * LABEL_DEPTH)), xDir=cq.Vector(*np.cross(UP, out)),
+def label(text: str, centre: np.ndarray, out: np.ndarray, up: tuple[float, float, float] = UP) -> trimesh.Trimesh:
+    """Cutter for engraved text on the face at `centre`, readable from outside with `up` pointing up the page."""
+    plane = cq.Plane(origin=cq.Vector(*(centre - out * LABEL_DEPTH)), xDir=cq.Vector(*np.cross(up, out)),
                      normal=cq.Vector(*out))
     solid = cq.Workplane(plane).text(text, LABEL_SIZE, LABEL_DEPTH + 1, kind="bold", combine=False).val()
     assert isinstance(solid, cq.Shape)

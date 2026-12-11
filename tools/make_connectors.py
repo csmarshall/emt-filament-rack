@@ -14,6 +14,7 @@ import trimesh
 from rack import connectors
 from rack import log as rack_log
 from tools import make_bore_coupon as coupon
+from tools.make_test_socket import label
 
 log = logging.getLogger("make_connectors")
 
@@ -22,6 +23,7 @@ OUT = ROOT / "models" / "connectors"
 BORE = 18.2  # picked from the bore coupon; a socket already wider is left as it is
 SCREW_HOLE = 2.6  # an M3 set screw cuts its own thread
 STOCK_HOLE = 3.48  # the author's side hole
+MARK_SETBACK = 7.0  # the "M3" sits this far from the hole, toward the connector's centre cube
 
 
 def set_screw_holes(mesh: trimesh.Trimesh, socket: connectors.Socket) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -69,19 +71,28 @@ def bore_cutter(profile_source: trimesh.Trimesh, socket: connectors.Socket) -> t
     return cutter
 
 
-def build(kind: str) -> trimesh.Trimesh:
+def screw_mark(opening: connectors.Socket, source: trimesh.Trimesh, axis: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
+    """Engraved "M3" beside a set screw hole, on the face it leaves, readable with the socket mouth up."""
+    inward = -np.array(opening.direction, dtype=float)
+    face = axis + out * wall_end(source, axis, out)
+    return label("M3", face + inward * MARK_SETBACK, out, tuple(-inward))  # type: ignore[arg-type]
+
+
+def build(kind: str, labels: bool = True) -> trimesh.Trimesh:
     """One modified connector, in the source STL's frame."""
     source = connectors.load(connectors.FILES[kind])
     cap, _, _ = coupon.source()
-    plugs, drills, bores = [], [], []
+    plugs, drills, bores, marks = [], [], [], []
     for socket in connectors.kind_sockets(kind):
         bores.append(bore_cutter(cap, socket))
         for axis, out in set_screw_holes(source, socket):
             plugs.append(cylinder(STOCK_HOLE + 0.3, axis + out * (socket.bore / 2 - 0.1), axis + out * wall_end(source, axis, out)))
             drills.append(cylinder(SCREW_HOLE, axis, axis + out * 20))
+            if labels:
+                marks.append(screw_mark(socket, source, axis, out))
     log.info("%s: %d sockets, %d set screw holes", kind, len(bores), len(drills))
     filled = trimesh.boolean.union([source, *plugs], engine="manifold")
-    return trimesh.boolean.difference([filled, *bores, *drills], engine="manifold")
+    return trimesh.boolean.difference([filled, *bores, *drills, *marks], engine="manifold")
 
 
 def main() -> None:

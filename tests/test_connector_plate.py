@@ -61,5 +61,7 @@ def test_the_3mf_holds_the_parts_and_the_support_settings(tmp_path: Path) -> Non
         objects = z.read("Metadata/model_settings.config").decode()
         project = json.loads(z.read("Metadata/project_settings.config"))
     assert len(re.findall(r"<object id=", model)) == 7
-    assert 'key="enable_support" value="1"' in objects
+    assert objects.count('key="enable_support" value="1"') == 6  # the six connectors
+    plug = objects[objects.index('value="foot_plug"'):]
+    assert 'key="enable_support" value="0"' in plug.split("</object>")[0]  # nothing to hold up inside the plug's cavity
     assert project["enable_support"] == "1" and project["filament_settings_id"][0].startswith("Generic ASA")

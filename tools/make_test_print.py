@@ -164,7 +164,8 @@ RELS = '''<?xml version="1.0" encoding="UTF-8"?>
 '''
 
 
-def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], overrides: dict | None = None) -> tuple[str, str]:
+def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], overrides: dict | None = None,
+            per_part: dict[str, dict] | None = None) -> tuple[str, str]:
     """3D model and per-object settings XML for several objects, built from the single-object writers."""
     objects, items, settings = [], [], []
     for number, (name, mesh, (x, y)) in enumerate(parts, 1):
@@ -172,7 +173,7 @@ def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], overr
         obj = xml[xml.index("  <object "):xml.index("  </object>\n") + len("  </object>\n")]
         objects.append(obj.replace('<object id="1"', f'<object id="{number}"'))
         items.append(f'  <item objectid="{number}" transform="1 0 0 0 1 0 0 0 1 {x} {y} 0"/>\n')
-        cfg = model_settings_xml(name, OVERRIDES if overrides is None else overrides)
+        cfg = model_settings_xml(name, {**(OVERRIDES if overrides is None else overrides), **(per_part or {}).get(name, {})})
         block = cfg[cfg.index("  <object "):cfg.index("</config>")]
         settings.append(block.replace('<object id="1">', f'<object id="{number}">').replace('<part id="1"', f'<part id="{number}"'))
     first = model_xml(parts[0][1], "test plate", "")
@@ -181,9 +182,9 @@ def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], overr
 
 
 def write_plate(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], profiles: Path, out: Path,
-                overrides: dict | None = None) -> None:
+                overrides: dict | None = None, per_part: dict[str, dict] | None = None) -> None:
     """Save parts, already resting on z=0, as one U1 project."""
-    model, settings = combine(parts, overrides)
+    model, settings = combine(parts, overrides, per_part)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", RELS)
