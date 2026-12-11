@@ -1,0 +1,274 @@
+// The page: reads the inputs, asks rack/web.py (run by Pyodide) for the answer and draws it. No rack rules live here.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const $ = (id) => document.getElementById(id);
+const INCH = 25.4, CUBE_IN = 26 / INCH, ROD_MM = 17.93;
+const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
+// Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
+const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
+const COLOURS = { "3-way": 0x2a9d4b, "4-way tee": 0xe8731a, "5-way": 0x2b6fc4, tee: 0x9b3fb5, elbow: 0xc0182b,
+  "sliding clamp": 0xd9b200, "foot plug": 0x333333 };
+
+let web, table, sheet = "", shownBays = 2;
+let levels = [0, 1, 2, 3].map(() => ({ kind: "full", bays: null }));
+
+function el(tag, text, attrs = {}) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  Object.assign(node, attrs);
+  return node;
+}
+
+// Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
+const LENGTHS = ["long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
+const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
+const field = (inches) => (inches * perInch()).toFixed(2);
+const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
+const inches = (id) => (typed(id) === null ? null : typed(id) / perInch());
+let unit = "in";
+
+function changeUnits() {
+  const next = $("units").value;
+  for (const id of LENGTHS) {
+    if ($(id).value !== "") $(id).value = (($(id).value / perInch(unit)) * perInch(next)).toFixed(2);
+  }
+  unit = next;
+  for (const node of document.querySelectorAll(".u")) node.textContent = next;
+  update();
+}
+
+const bayCount = () => Math.max(1, Math.min(12, Math.round(Number($("bays").value)) || 1));
+const typed = (id) => ($(id).value === "" ? null : Number($(id).value));
+
+function length(id) {
+  return $(id).value === field(DEFAULTS[id]) ? DEFAULTS[id] : inches(id);
+}
+
+// Full levels below the top always run every bay.
+function tidyLevels() {
+  levels.forEach((level, i) => { if (level.kind === "full" && i < levels.length - 1) level.bays = null; });
+}
+
+function drawEditor() {
+  const rows = levels.map((level, i) => {
+    const row = el("div", undefined, { className: "level" });
+    row.append(el("b", `${i + 1} ${level.kind}`));
+    const editable = level.kind === "half" || i === levels.length - 1;
+    for (let b = 0; b < shownBays; b++) {
+      const on = !level.bays || level.bays[b];
+      const button = el("button", "", { type: "button", className: on ? "bay on" : "bay", disabled: !editable, title: `bay ${b + 1}` });
+      button.onclick = () => {
+        const bays = level.bays || Array(shownBays).fill(true);
+        bays[b] = !bays[b];
+        level.bays = bays;
+        update();
+      };
+      row.append(button);
+    }
+    const remove = el("button", "×", { type: "button", title: "remove level" });
+    remove.onclick = () => { levels.splice(i, 1); update(); };
+    row.append(remove);
+    return row;
+  });
+  $("levels").replaceChildren(...rows.reverse());
+}
+
+function fillTable(id, header, rows) {
+  const line = (cells, tag) => { const tr = el("tr"); tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c)))); return tr; };
+  $(id).replaceChildren(line(header, "th"), ...rows.map((r) => line(r, "td")));
+}
+
+function stlLink(kind) {
+  const cell = el("td");
+  cell.append(el("a", "STL", { href: table[kind].stl, download: "" }));
+  return cell;
+}
+
+function spoolSvg(spool) {
+  const { shelf, diameter, rail_spacing: apart, pitch, fit } = spool;
+  const r = ROD_MM / 2, width = 300, height = pitch + 120;
+  const circle = (x, y, radius, fill, stroke) => `<circle cx="${x}" cy="${y}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  const rails = (y) => [-apart / 2, apart / 2].map((x) => circle(x, y, r, "#9aa1a8", "#444")).join("");
+  const spoolShape = fit ? circle(0, -fit.above_rail_centres, diameter / 2, fit.room < 0 ? "#c0182b55" : "#2b6fc433", "#2b6fc4")
+    + circle(0, -fit.above_rail_centres, 26, "none", "#2b6fc4") : "";
+  const note = fit ? `${show(fit.top)} above rail centres, ${show(fit.room)} to spare` : "falls between the rails";
+  const figure = el("figure");
+  figure.innerHTML = `<figcaption></figcaption><svg width="210" height="${height * 0.7}" viewBox="${-width / 2} ${-pitch - 40} ${width} ${height}">
+    <line x1="${-width / 2}" x2="${width / 2}" y1="${-pitch}" y2="${-pitch}" stroke="#bbb" stroke-dasharray="6"/>
+    ${rails(-pitch)}${rails(0)}${spoolShape}</svg>`;
+  figure.querySelector("figcaption").textContent = `${shelf} shelf, ${show(diameter)} spool: ${note}`;
+  return figure;
+}
+
+// 3D view, z up.
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 10, 100000);
+camera.up.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+$("view").append(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+const rack = new THREE.Group();
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-1, -2, 3);
+scene.add(rack, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.4));
+const stls = new Map();
+let framed = "";
+
+function render() { renderer.render(scene, camera); }
+controls.addEventListener("change", render);
+new ResizeObserver(() => {
+  const { clientWidth: w, clientHeight: h } = $("view");
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  render();
+}).observe($("view"));
+
+// A faint square post on the floor beside the rack, for judging height: feet on its front, centimetres on its side.
+const ruler = new THREE.Group();
+scene.add(ruler);
+const SIDE = 26; // mm, the same cross-section as a connector
+
+function label(text, x, y, z) {
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: 256, height: 64 });
+  const pen = canvas.getContext("2d");
+  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
+  pen.fillText(text, 128, 32);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  sprite.position.set(x, y, z);
+  sprite.scale.set(80, 20, 1);
+  return sprite;
+}
+
+function drawRuler(left, height) {
+  ruler.clear();
+  const tall = Math.ceil((height + 100) / (12 * INCH)) * 12 * INCH;
+  const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
+    new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  post.position.set(left, 0, tall / 2);
+  const ticks = [];
+  const front = (length, z) => ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
+  const side = (length, z) => ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
+  for (let i = 0; i * INCH <= tall; i++) {
+    front(SIDE * (i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2), i * INCH);
+    if (i && i % 12 === 0) ruler.add(label(`${i / 12} ft`, left - 45, -SIDE / 2, i * INCH));
+  }
+  for (let cm = 5; cm * 10 <= tall; cm += 5) { // metric on the far edge of the side face; the middle edge stays blank
+    side(SIDE * (cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2), cm * 10);
+    if (cm % 50 === 0) ruler.add(label(`${cm} cm`, left + SIDE / 2 + 45, SIDE / 2, cm * 10));
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+}
+
+function geometry(kind) {
+  if (!stls.has(kind)) stls.set(kind, new STLLoader().loadAsync(table[kind].stl));
+  return stls.get(kind);
+}
+
+let drawing = 0;
+async function drawRack(reply) {
+  const turn = ++drawing;
+  const shapes = await Promise.all(reply.meshes.map((m) => geometry(m.kind)));
+  if (turn !== drawing) return; // a newer request has taken over
+  rack.clear();
+  reply.meshes.forEach((m, i) => {
+    const mesh = new THREE.Mesh(shapes[i], new THREE.MeshStandardMaterial({ color: COLOURS[m.kind], flatShading: true }));
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.set(...m.matrix.flat());
+    rack.add(mesh);
+  });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.4, roughness: 0.4 });
+  for (const pipe of reply.pipes) {
+    const a = new THREE.Vector3(...pipe.from), b = new THREE.Vector3(...pipe.to);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(ROD_MM / 2, ROD_MM / 2, a.distanceTo(b), 20), steel);
+    mesh.position.addVectors(a, b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    rack.add(mesh);
+  }
+  const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  drawRuler(box.min.x - 220, box.max.z);
+  const key = size.toArray().map(Math.round).join();
+  if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
+    framed = key;
+    const far = Math.max(size.x, size.z) * 2.4;
+    camera.position.set(centre.x + far * 0.45, centre.y - far, centre.z + far * 0.2);
+    controls.target.copy(centre);
+    controls.update();
+  }
+  render();
+}
+
+function update() {
+  tidyLevels();
+  $("kerf_row").hidden = $("tube_cutter").checked;
+  drawEditor();
+  for (const id of Object.keys(DEFAULTS)) {
+    const value = length(id);
+    $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
+  }
+  const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, length(id)])), bays: typed("bays"), levels,
+    raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
+    spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH) };
+  const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
+  $("error").textContent = reply.error || "";
+  if (reply.error) return; // keep the last good drawing
+  sheet = reply.sheet_md;
+  $("summary").textContent = `Buy ${reply.sticks.length} sticks of 10 ft (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `
+    + `Room for about ${reply.capacity.full} 1 kg spools on full shelves and ${reply.capacity.half} 0.5 kg on half shelves.`;
+  fillTable("parts", ["Printed part", "Qty", "File"], Object.entries(reply.parts).map(([kind, qty]) => [kind, String(qty), stlLink(kind)]));
+  fillTable("cuts", ["Cut", "Qty", "Use"], reply.cuts.map((c) => [show(c.cut_mm), String(c.qty), c.uses.join(", ")]));
+  $("sticks").replaceChildren(...reply.sticks.map((s) => el("li", s.map((c) => show(c * INCH)).join(", "))));
+  $("spools").replaceChildren(...reply.spools.map(spoolSvg));
+  drawRack(reply).catch((e) => { $("error").textContent = `Could not draw the rack: ${e.message}`; });
+}
+
+function changeBays() {
+  if (typed("bays") === null) return;
+  const wanted = bayCount();
+  while (shownBays < wanted) {
+    levels = JSON.parse(web.add_bay(JSON.stringify({ bays: shownBays, levels }))).levels;
+    shownBays++;
+  }
+  shownBays = wanted;
+  for (const level of levels) if (level.bays) level.bays = level.bays.slice(0, wanted);
+  update();
+}
+
+async function start() {
+  for (const [id, value] of Object.entries(DEFAULTS)) $(id).value = field(value);
+  const python = await loadPyodide();
+  python.FS.mkdirTree("rack");
+  for (const name of SOURCES) {
+    const response = await fetch(`rack/${name}.py`);
+    if (!response.ok) throw new Error(`rack/${name}.py: ${response.status}`);
+    python.FS.writeFile(`rack/${name}.py`, await response.text());
+  }
+  web = python.pyimport("rack.web");
+  table = await (await fetch("models/parts.json")).json();
+  $("inputs").addEventListener("input", (event) => {
+    if (event.target.id === "units") changeUnits();
+    else if (event.target.id === "bays") changeBays();
+    else update();
+  });
+  $("inputs").addEventListener("submit", (event) => event.preventDefault());
+  $("add_full").onclick = () => {
+    const firstHalf = levels.findIndex((l) => l.kind === "half");
+    levels.splice(firstHalf < 0 ? levels.length : firstHalf, 0, { kind: "full", bays: null });
+    update();
+  };
+  $("add_half").onclick = () => { levels.push({ kind: "half", bays: null }); update(); };
+  $("download").onclick = () => {
+    const url = URL.createObjectURL(new Blob([sheet], { type: "text/markdown" }));
+    el("a", "", { href: url, download: "CUT_SHEET.md" }).click();
+    URL.revokeObjectURL(url);
+  };
+  $("status").textContent = "";
+  update();
+}
+
+start().catch((e) => { $("status").textContent = ""; $("error").textContent = `The builder could not start: ${e.message}`; });

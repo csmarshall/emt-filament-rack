@@ -40,7 +40,7 @@ class Params:
     socket_depth: float = 26.0
     plug_collar: float = 4.0  # foot plug collar below the bottom socket mouth
     stick: float = 120 * INCH
-    kerf: float = INCH / 8
+    kerf: float = 0.0  # conduit lost per cut: nothing with a tube cutter, about the blade width with a saw
     half_depth: float | None = None  # None: half of depth
     raised: bool = True
 
@@ -48,6 +48,8 @@ class Params:
         for name in ("bay_width", "depth", "leg", "pitch"):
             if not math.isfinite(getattr(self, name)):
                 raise ValueError(f"{name} must be a number")
+        if not 0 <= self.kerf <= INCH:
+            raise ValueError("kerf must be from 0 to 1 inch")
         if self.bays < 1 or not self.levels:
             raise ValueError("bays and levels must be at least 1")
         arm = self.cube / 2 + self.socket_depth

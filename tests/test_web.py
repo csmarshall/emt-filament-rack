@@ -71,10 +71,17 @@ def test_stdlib_only() -> None:
 
 def test_sticks_used_and_capacity() -> None:
     p = Params()
-    assert round(sticks_used(p), 2) == 6.14
+    assert round(sticks_used(p), 2) == 6.07
     assert spool_capacity(p, 70.0) == {"full": 48, "half": 0}  # the raised bottom frame holds none
     assert spool_capacity(Params(raised=False), 70.0)["full"] == 48
     assert spool_capacity(Params(levels=(Level(), Level("half", (True, False)))), 55.0) == {"full": 14, "half": 7}
     reply = json.loads(web.build(request(), PARTS))
-    assert round(reply["sticks_used"], 2) == 6.14 and reply["capacity"] == {"full": 48, "half": 0}
-    assert "7 sticks of 10 ft to buy (6.14 used)" in reply["sheet_md"]
+    assert round(reply["sticks_used"], 2) == 6.07 and reply["capacity"] == {"full": 48, "half": 0}
+    assert "7 sticks of 10 ft to buy (6.07 used), assuming a tube cutter" in reply["sheet_md"]
+
+
+def test_saw_kerf_is_counted() -> None:
+    reply = json.loads(web.build(request(tube_cutter=False, kerf=0.125), PARTS))
+    assert round(reply["sticks_used"], 2) == 6.14 and 'assuming 0.125" lost per cut' in reply["sheet_md"]
+    assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=-1), PARTS))
+    assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=None), PARTS))

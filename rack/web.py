@@ -35,7 +35,8 @@ def params(request: dict) -> Params:
         raise ValueError(f"bays must be a whole number from 1 to {MAX_BAYS}")
     levels = _levels(request["levels"])
     half = span("half_depth") if any(level.kind == "half" for level in levels) else None
-    return Params(bays=int(bays), levels=levels, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
+    kerf = 0.0 if request.get("tube_cutter", True) else _number(request, "kerf") * INCH
+    return Params(kerf=kerf, bays=int(bays), levels=levels, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
                   depth=span("depth"), half_depth=half, raised=bool(request["raised"]))
 
 
@@ -87,6 +88,7 @@ def build(request: str, parts: str) -> str:
             "cuts": [{"cut_in": r.cut / INCH, "cut_mm": r.cut, "qty": r.qty, "uses": list(r.uses)} for r in model.cut_list(p)],
             "sticks": [[length / INCH for length in stick] for stick in model.pack(p)],
             "sheet_md": report.sheet(p),
+            "waste_note": report.waste_note(p),
             "sticks_used": model.sticks_used(p),
             "capacity": _capacity(p, data.get("spool_widths", [70, 55])),
             "meshes": _meshes(p, json.loads(parts)),

@@ -19,7 +19,7 @@ Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printa
 | 12" | 10.98" (278.8 mm) | 18 | vertical |
 | 7.02" | 6.00" (152.4 mm) | 15 | depth rail |
 
-59 pieces, 729.0" of conduit, 7 sticks of 10 ft to buy (6.14 used) with a 0.125" kerf. Top shelf rail centres are 55.7" above the bottom of the foot plugs, before adding the leveling feet (calculated).
+59 pieces, 729.0" of conduit, 7 sticks of 10 ft to buy (6.07 used) assuming a tube cutter, which loses nothing per cut. Top shelf rail centres are 55.7" above the bottom of the foot plugs, before adding the leveling feet (calculated).
 
 | Printed part | Qty |
 |---|---|

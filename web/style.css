@@ -1,0 +1,18 @@
+body { font: 14px system-ui, sans-serif; margin: 16px; color: #222; }
+main { display: grid; grid-template-columns: 370px 1fr; gap: 24px; }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 14px 0 6px; }
+label { display: flex; gap: 8px; margin: 4px 0; align-items: center; }
+label input[type=number] { width: 76px; margin-left: auto; }
+label span { width: 78px; color: #777; font-size: 12px; }
+.level { display: flex; gap: 4px; align-items: center; margin: 3px 0; }
+.level b { width: 58px; font-weight: normal; }
+.level button.bay { width: 30px; height: 24px; border: 1px solid #888; background: #fff; }
+.level button.bay.on { background: #555; }
+.tables { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: 2px 8px; text-align: left; }
+label[hidden] { display: none; }
+#error { color: #c0182b; font-weight: 600; }
+#view { height: 70vh; border: 1px solid #ddd; margin-top: 10px; background: #f7f7f7; }
+#spools { display: flex; flex-wrap: wrap; gap: 12px; } figure { margin: 0; }
+footer { margin-top: 20px; color: #666; font-size: 12px; }
