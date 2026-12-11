@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 MAX_BAYS, MAX_LEVELS = 12, 20  # beyond this the page would stall, and no such rack is sensible
 MIN_SPOOL_WIDTH = 10.0  # mm; narrower is a typing mistake, and thousands of them would stall the page
-NAMES = {"long": "long", "level_height": "level post", "depth": "medium (depth rail)", "half_depth": "small (half depth rail)"}
+NAMES = {"long": "long", "level_height": "level post", "half_level_height": "level post (half)", "depth": "medium (depth rail)", "half_depth": "small (half depth rail)"}
 
 
 def _number(request: dict, name: str) -> float:
@@ -35,11 +35,12 @@ def _check_lengths(request: dict, stick: float, halves: bool) -> None:
     cube = Params.cube
     arm = cube / 2 + Params.socket_depth
     shortest = 2 * arm - cube  # closer than this and two connectors collide
-    cuts = {name: _number(request, name) * INCH for name in NAMES if name != "half_depth" or halves}
+    cuts = {name: _number(request, name) * INCH for name in NAMES
+            if (name != "half_depth" or halves) and (name != "half_level_height" or request.get(name) is not None)}
     for name, cut in cuts.items():
         if cut > stick:
             raise ValueError(f"{NAMES[name]} is longer than the stock length of {say(stick)}")
-        if name != "half_depth" and not cut >= shortest - 1e-6:
+        if name not in ("half_depth", "half_level_height") and not cut >= shortest - 1e-6:
             raise ValueError(f"{NAMES[name]} must be a cut of at least {say(shortest)}")
     if halves:  # the sliding clamp reaches as far along its rail as a connector arm, both ways
         longest = cuts["depth"] - 2 * arm
@@ -54,7 +55,7 @@ def params(request: dict) -> Params:
     cube = Params.cube
 
     def span(name: str) -> float:
-        return round(_number(request, name) * INCH + cube, 6)  # rounded so equal pieces group together
+        return round(_number(request, name) * INCH + cube, 3)  # to 0.001 mm, so equal pieces group together
 
     bays = _number(request, "bays")
     if not (bays.is_integer() and 1 <= bays <= MAX_BAYS):
@@ -64,7 +65,8 @@ def params(request: dict) -> Params:
     kerf = 0.0 if request.get("tube_cutter", True) else _number(request, "kerf") * INCH
     stick = _number(request, "stick") * INCH if "stick" in request else Params.stick
     _check_lengths(request, stick, half is not None)
-    return Params(kerf=kerf, bays=int(bays), levels=levels, stick=stick, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
+    half_pitch = None if request.get("half_level_height") is None else span("half_level_height")
+    return Params(kerf=kerf, bays=int(bays), levels=levels, stick=stick, half_pitch=half_pitch, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
                   depth=span("depth"), half_depth=half, raised=bool(request["raised"]))
 
 
@@ -93,9 +95,9 @@ def _pipes(p: Params) -> list[dict]:
 
 
 def _spools(p: Params, diameters: list) -> list[dict]:
-    shelves = [("full", p.depth)] + ([("half", p.half)] if any(level.kind == "half" for level in p.levels) else [])
-    return [{"shelf": name, "diameter": d, "rail_spacing": depth, "pitch": p.pitch, "fit": model.spool_fit(float(d), depth, p.pitch)}
-            for name, depth in shelves for d in diameters]
+    shelves = [("full", p.depth, p.pitch)] + ([("half", p.half, p.half_post)] if any(level.kind == "half" for level in p.levels) else [])
+    return [{"shelf": name, "diameter": d, "rail_spacing": depth, "pitch": pitch, "fit": model.spool_fit(float(d), depth, pitch)}
+            for name, depth, pitch in shelves for d in diameters]
 
 
 def _check_headroom(p: Params, diameters: list, unit: str) -> None:
@@ -103,12 +105,14 @@ def _check_headroom(p: Params, diameters: list, unit: str) -> None:
     def say(mm: float) -> str:
         return f"{mm / 10:.1f} cm" if unit == "cm" else f'{mm / INCH:.2f}"'
 
-    opening = p.cut(p.pitch)  # the post as cut: clear height between the connectors
     for level in range(1 if p.raised else 0, len(p.frames) - 1):
         half = p.frames[level].kind == "half"
         diameter = float(diameters[half])
+        above = p.frames[level + 1].kind == "half"  # the post up to the next level is that level's
+        opening = p.cut(p.rise(level + 1))  # the post as cut: clear height between the connectors
         if opening < diameter - 1e-6:
-            raise ValueError(f"level post must be a cut of at least {say(diameter)} to take the {say(diameter)} spool "
+            name = "level post" + (f" ({'half' if above else 'full'})" if p.half_pitch is not None else "")
+            raise ValueError(f"{name} must be a cut of at least {say(diameter)} to take the {say(diameter)} spool "
                              f"on a {'half' if half else 'full'} shelf")
 
 
@@ -128,7 +132,7 @@ def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
         half = p.frames[level].kind == "half"
         diameter, width = (small, narrow) if half else (large, wide)
         apart = p.half if half else p.depth
-        fit = model.spool_fit(diameter, apart, p.pitch)
+        fit = model.spool_fit(diameter, apart, p.rise(level + 1) if level + 1 < len(p.frames) else p.pitch)
         if fit is None:
             continue
         for bay, on in enumerate(p.bays_on(level)):
@@ -143,7 +147,7 @@ _CUBE_IN = Params.cube / INCH
 # What a fresh page shows; a link leaves out anything equal to this. Lengths are cut lengths in inches, spools in mm.
 DEFAULT_STATE: dict = {
     "unit": "in", "long": 18 - _CUBE_IN, "level_height": 12 - _CUBE_IN, "depth": 6.0, "half_depth": (6 + _CUBE_IN) / 2 - _CUBE_IN,
-    "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
+    "half_level_height": None, "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
     "spool_widths": [70.0, 55.0], "levels": [{"kind": "full", "bays": None}] * 4,
 }
 _ORDER = list(DEFAULT_STATE)
@@ -151,6 +155,8 @@ _ORDER = list(DEFAULT_STATE)
 
 def _text(value: object) -> str:
     """One canonical text per value, so the same layout always gives the same link."""
+    if value is None:
+        return ""
     if isinstance(value, bool):
         return "1" if value else "0"
     if isinstance(value, (int, float)):
@@ -172,6 +178,11 @@ def encode_state(state: str) -> str:
 
 def _read(key: str, text: str) -> object:
     default = DEFAULT_STATE[key]
+    if default is None:  # an optional length
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError(f"{key} must be a number")
+        return value
     if key == "unit":
         if text not in ("in", "cm"):
             raise ValueError("unit must be in or cm")

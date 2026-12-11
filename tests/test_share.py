@@ -27,6 +27,7 @@ LAYOUTS = [
     {"tube_cutter": False, "kerf": 0.125, "stick": 96, "raised": False},
     {"long": 20.5, "level_height": 11.25, "depth": 6.4, "spools": [210, 170], "spool_widths": [75, 50]},
     {"bays": 1, "levels": [{"kind": "full", "bays": None}, {"kind": "full", "bays": None}]},
+    {"half_level_height": 7.5, "levels": HALF},
 ]
 
 
@@ -72,7 +73,7 @@ def test_every_input_on_the_page_is_in_the_link() -> None:
     page = (ROOT / "web" / "index.html").read_text()
     ids = set(re.findall(r'<(?:input|select)[^>]* id="([a-z_]+)"', page)) - {"share"}  # the link itself is not a setting
     carried = {"units": "unit", "long": "long", "level_height": "level_height", "depth": "depth", "half_depth": "half_depth",
-               "tube_cutter": "tube_cutter", "kerf": "kerf", "bays": "bays", "raised": "raised", "stick": "stick",
+               "half_level_height": "half_level_height", "tube_cutter": "tube_cutter", "kerf": "kerf", "bays": "bays", "raised": "raised", "stick": "stick",
                "big": "spools", "little": "spools", "bigw": "spool_widths", "littlew": "spool_widths"}
     assert ids == set(carried), ids ^ set(carried)
     assert set(carried.values()) | {"levels"} == set(DEFAULT)
@@ -95,3 +96,10 @@ def test_the_waste_note_follows_the_units() -> None:
                                  "spools=200", "spools=200,160,100", "spool_widths=70", "levels="])
 def test_a_link_cannot_ask_for_more_than_the_builder_allows(bad: str) -> None:
     assert "error" in json.loads(web.decode_state(bad))
+
+
+def test_a_rounded_copy_of_the_post_height_does_not_split_the_cut_list() -> None:
+    parts = (ROOT / "models" / "parts.json").read_text()
+    state = decode(encode(levels=[{"kind": "full", "bays": None}] * 2 + [{"kind": "half", "bays": None}] * 2, half_level_height=10.976378))
+    posts = [c for c in json.loads(web.build(json.dumps(state), parts))["cuts"] if "vertical" in c["uses"]]
+    assert len(posts) == 1  # 10.976378" is the default post to 6 places, not a second length

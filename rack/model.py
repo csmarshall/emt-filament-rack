@@ -42,11 +42,12 @@ class Params:
     stick: float = 120 * INCH
     kerf: float = 0.0  # conduit lost per cut: nothing with a tube cutter, about the blade width with a saw
     half_depth: float | None = None  # None: half of depth
+    half_pitch: float | None = None  # spacing of half levels; None: the same as `pitch`
     raised: bool = True
 
     def __post_init__(self) -> None:
-        for name in ("bay_width", "depth", "leg", "pitch", "stick"):
-            if not math.isfinite(getattr(self, name)):
+        for name in ("bay_width", "depth", "leg", "pitch", "stick", "half_pitch"):
+            if getattr(self, name) is not None and not math.isfinite(getattr(self, name)):
                 raise ValueError(f"{name} must be a number")
         if not 0 <= self.kerf <= INCH:
             raise ValueError("kerf must be from 0 to 1 inch")
@@ -54,6 +55,8 @@ class Params:
             raise ValueError("bays and levels must be at least 1")
         arm = self.cube / 2 + self.socket_depth
         minimum = dict.fromkeys(("bay_width", "depth", "leg", "pitch"), 2 * arm)  # closer, and two connectors collide
+        if self.half_pitch is not None:
+            minimum["half_pitch"] = 2 * arm
         for name, low in minimum.items():
             if not low <= getattr(self, name) <= self.stick + self.cube:
                 raise ValueError(f"{name} must be at least {low:g} mm and cut from one stick")
@@ -106,7 +109,20 @@ class Params:
         bottom = self.plug_collar + self.socket_depth + self.cube / 2
         if level == 0:
             return bottom
-        return bottom + (self.leg + (level - 1) * self.pitch if self.raised else level * self.pitch)
+        return bottom + sum(self.rise(i) for i in range(1, level + 1))
+
+    def rise(self, level: int) -> float:
+        """How far a level of `frames` sits above the one below: the post under it."""
+        if level == 0:
+            return 0.0
+        if level == 1 and self.raised:
+            return self.leg
+        return self.half_post if self.frames[level].kind == "half" else self.pitch
+
+    @property
+    def half_post(self) -> float:
+        """Spacing of a half level."""
+        return self.pitch if self.half_pitch is None else self.half_pitch
 
     def position(self, node: Node) -> tuple[float, float, float]:
         """Connector centre of a node."""

@@ -23,14 +23,31 @@ function el(tag, text, attrs = {}) {
 }
 
 // Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
-const LENGTHS = ["stick", "long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
+const LENGTHS = ["stick", "long", "level_height", "half_level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches, id = "") => (inches * perInch()).toFixed(id === "kerf" ? 3 : 2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
+// "level post (full and half)": one field for both, or a separate row for half levels (identical to start with).
+const posts = {
+  split: () => !$("half_post_row").hidden,
+  show(split) {
+    $("half_post_row").hidden = !split;
+    $("split_post").textContent = split ? "full" : "full and half";
+  },
+  toggle() {
+    const split = !posts.split();
+    if (split) setInches("half_level_height", inches("level_height"));
+    else $("half_level_height").dataset.in = "";
+    posts.show(split);
+    update();
+  },
+};
+
 // Everything a user can tweak, in the form rack/web.py reads and writes for the link.
 function pageState() {
   const mm = (id) => (inches(id) === null ? null : inches(id) * INCH);
   return { unit: $("units").value, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"),
+    half_level_height: posts.split() ? inches("half_level_height") : null,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"),
     spools: [mm("big"), mm("little")], spool_widths: [mm("bigw"), mm("littlew")], levels };
 }
@@ -39,6 +56,8 @@ function applyState(state) {
   $("units").value = state.unit;
   for (const node of document.querySelectorAll(".u")) node.textContent = state.unit;
   for (const id of Object.keys(DEFAULTS)) setInches(id, state[id]);
+  posts.show(state.half_level_height !== null);
+  if (state.half_level_height !== null) setInches("half_level_height", state.half_level_height);
   setInches("kerf", state.kerf);
   setInches("stick", state.stick);
   ["big", "little"].forEach((id, i) => setInches(id, state.spools[i] / INCH));
@@ -52,7 +71,8 @@ function applyState(state) {
 
 function updateLink() {
   const state = pageState();
-  if (Object.values(state).some((v) => v === null || (Array.isArray(v) && v.includes(null)))) return; // mid-edit
+  const { half_level_height: half, ...rest } = state;
+  if (Object.values(rest).some((v) => v === null || (Array.isArray(v) && v.includes(null))) || (posts.split() && half === null)) return; // mid-edit
   const link = web.encode_state(JSON.stringify(state));
   const query = link ? `#${link}` : "";
   history.replaceState(null, "", `${location.pathname}${location.search}${query}`);
@@ -264,11 +284,11 @@ function update() {
   tidyLevels();
   $("kerf_row").hidden = $("tube_cutter").checked;
   drawEditor();
-  for (const id of Object.keys(DEFAULTS)) {
+  for (const id of [...Object.keys(DEFAULTS), "half_level_height"]) {
     const value = inches(id);
     $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
   }
-  const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
+  const request = { half_level_height: posts.split() ? inches("half_level_height") : null, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
     spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH), unit: $("units").value };
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
@@ -337,6 +357,8 @@ async function start() {
   });
   $("bays").addEventListener("change", changeBays);
   $("inputs").addEventListener("submit", (event) => event.preventDefault());
+  $("split_post").onclick = posts.toggle;
+  $("join_post").onclick = posts.toggle;
   $("copy").onclick = async () => {
     $("share").select();
     try { await navigator.clipboard.writeText($("share").value); $("copy").textContent = "Copied"; }
