@@ -126,7 +126,7 @@ new ResizeObserver(() => {
   render();
 }).observe($("view"));
 
-// A faint square post on the floor beside the rack, for judging height: feet on its front, centimetres on its side.
+// A faint square post on the floor to the right of the rack, in line with its back wall: feet on its front, centimetres on its side.
 const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
@@ -195,7 +195,7 @@ async function drawRack(reply) {
     rack.add(mesh);
   }
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  drawRuler(box.min.x - 320, box.max.z);
+  drawRuler(box.max.x + 320, box.max.z);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
   const key = size.toArray().map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
@@ -223,8 +223,10 @@ function update() {
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
   sheet = reply.sheet_md;
-  $("summary").textContent = `Buy ${reply.sticks.length} sticks of 10 ft (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `
-    + `Room for about ${reply.capacity.full} 1 kg spools on full shelves and ${reply.capacity.half} 0.5 kg on half shelves.`;
+  $("summary").textContent = `Buy ${reply.sticks.length} sticks of 10 ft (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `;
+  const { full, half } = reply.capacity;
+  $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth, `
+    + `${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.`;
   fillTable("parts", ["Printed part", "Qty", "File"], Object.entries(reply.parts).map(([kind, qty]) => [kind, String(qty), stlLink(kind)]));
   fillTable("cuts", ["Cut", "Qty", "Use"], reply.cuts.map((c) => [show(c.cut_mm), String(c.qty), c.uses.join(", ")]));
   $("sticks").replaceChildren(...reply.sticks.map((s) => el("li", s.map((c) => show(c * INCH)).join(", "))));
