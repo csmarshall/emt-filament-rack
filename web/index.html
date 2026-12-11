@@ -14,7 +14,8 @@
   <label>units <select id="units"><option value="in">imperial / US (inches)</option><option value="cm">metric (cm)</option></select></label>
   <h2>Cut lengths of conduit (<span class="u">in</span>)</h2>
   <label>long: bay rail and raised leg <input id="long" type="number" step="0.01"><span></span></label>
-  <label>level post <input id="level_height" type="number" step="0.01"><span></span></label>
+  <label id="full_post_row">level post (<button type="button" class="link" id="split_post">full and half</button>) <input id="level_height" type="number" step="0.01"><span></span></label>
+  <label id="half_post_row" hidden>level post (<button type="button" class="link" id="join_post">half</button>) <input id="half_level_height" type="number" step="0.01"><span></span></label>
   <label>medium: depth rail <input id="depth" type="number" step="0.01"><span></span></label>
   <label>small: half depth rail <input id="half_depth" type="number" step="0.01"><span></span></label>
   <label>cut with a tube cutter <input id="tube_cutter" type="checkbox" checked></label>

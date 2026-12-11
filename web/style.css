@@ -17,6 +17,7 @@ label[hidden] { display: none; }
 h3 { font-size: 13px; margin: 8px 0 2px; }
 .share label { display: flex; gap: 8px; }
 .share input { flex: 1; }
+button.link { all: unset; color: #1a56c4; text-decoration: underline; cursor: pointer; }
 #error { color: #c0182b; font-weight: 600; }
 #view { height: 70vh; border: 1px solid #ddd; margin-top: 10px; background: #f7f7f7; }
 #spools { display: flex; flex-wrap: wrap; gap: 12px; } figure { margin: 0; }

@@ -48,3 +48,19 @@ def test_kinds_follow_directions() -> None:
     x, nx, y, z, nz = (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1)
     assert [kind_for(d) for d in ({x, nx, y, z, nz}, {x, y, z, nz}, {x, y, nz}, {y, z, nz}, {y, nz})] == [
         "5-way", "4-way tee", "3-way", "tee", "elbow"]
+
+
+def test_half_levels_can_be_spaced_differently() -> None:
+    same = Params(levels=(F, F, H, H))
+    split = Params(levels=(F, F, H, H), half_pitch=8 * INCH + 26)
+    step = 8 * INCH + 26 - same.pitch  # each half level sits this much lower
+    assert [round(split.level_z(i) - same.level_z(i), 6) for i in range(5)] == [0, 0, 0, round(step, 6), round(2 * step, 6)]
+    assert sorted(round(r.cut / INCH, 2) for r in cut_list(split) if "vertical" in r.uses) == [8.0, 10.98]
+    assert part_counts(split) == part_counts(same)
+    assert Params(levels=(F, F, H, H), half_pitch=None) == same  # combined is today's rack
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 10.0, 1e9])
+def test_a_bad_half_spacing_is_refused(bad: float) -> None:
+    with pytest.raises(ValueError):
+        Params(levels=(F, H), half_pitch=bad)

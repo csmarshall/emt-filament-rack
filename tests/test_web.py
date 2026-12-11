@@ -135,3 +135,18 @@ def test_a_shelf_cannot_be_shorter_than_its_spool() -> None:
     halves = [FULL, {"kind": "half"}, {"kind": "half"}]
     reply = json.loads(web.build(request(levels=halves, spools=[200, 300]), PARTS))
     assert "on a half shelf" in reply["error"]
+
+
+def test_half_levels_take_their_own_post() -> None:
+    halves = [FULL, {"kind": "half"}, {"kind": "half"}]
+    reply = json.loads(web.build(request(levels=halves, half_level_height=8.0), PARTS))
+    assert {round(c["cut_in"], 2) for c in reply["cuts"] if "vertical" in c["uses"]} == {8.0}  # the one full level above the bottom frame stands on the leg
+    same = json.loads(web.build(request(levels=halves, half_level_height=None), PARTS))
+    assert {round(c["cut_in"], 2) for c in same["cuts"] if "vertical" in c["uses"]} == {10.98}
+    # the first half level stands on a full shelf, so the post under it must clear a full-size spool (7.87")
+    low = json.loads(web.build(request(levels=halves, half_level_height=7.0), PARTS))
+    assert 'level post (half) must be a cut of at least 7.87" to take the 7.87" spool on a full shelf' in low["error"]
+    assert "error" in json.loads(web.build(request(levels=halves, half_level_height="x"), PARTS))
+    # between half levels only the small spool has to fit (6.30")
+    only_halves = [FULL, FULL, {"kind": "half"}, {"kind": "half"}]
+    assert "error" not in json.loads(web.build(request(levels=only_halves, half_level_height=7.9), PARTS))
