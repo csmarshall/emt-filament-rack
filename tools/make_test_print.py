@@ -1,4 +1,4 @@
-"""One Snapmaker U1 test plate (.3mf): one foot plug and the author's test socket, in ASA.
+"""One Snapmaker U1 test plate (.3mf): one foot plug and the author's test socket with set screw holes, in ASA.
 
 Adapted from tools/make_u1_project.py in csmarshall/filament-rack-addon-brackets. There is no stock ASA-CF preset, so
 the plate uses Generic ASA; check the temperatures against your spool's label and use a hardened nozzle.
@@ -15,7 +15,6 @@ from xml.sax.saxutils import escape
 import numpy as np
 import trimesh
 
-from rack import connectors
 from rack import log as rack_log
 
 log = logging.getLogger("test_print")
@@ -90,7 +89,7 @@ def build_project_settings(profile_dir: Path) -> dict:
 
 def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
     """Name, mesh as printed (centred, on z=0) and bed position of each part."""
-    socket = trimesh.load_mesh(connectors.STL_DIR / "emt_5_inch_test_cap.stl")
+    socket = trimesh.load_mesh(ROOT / "models" / "test_socket_m3.stl")
     socket.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # mouth up
     parts = [("foot_plug", trimesh.load_mesh(ROOT / "models" / "foot_plug.stl"), (105.0, 135.0)),
              ("test_socket", socket, (175.0, 135.0))]
@@ -103,7 +102,7 @@ def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
 
 
 def model_xml(mesh: trimesh.Trimesh, name: str, transform: str) -> str:
-    verts = "\n".join(f'     <vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in mesh.vertices)
+    verts = "\n".join(f'     <vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in mesh.vertices)
     tris = "\n".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in mesh.faces)
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">

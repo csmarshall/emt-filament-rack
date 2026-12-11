@@ -23,6 +23,12 @@ path = "models/test_print_U1_ASA.3mf"
 SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
 SPDX-License-Identifier = "CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0"
 
+# The test socket is matttheamateur's test cap with holes added.
+[[annotations]]
+path = "models/test_socket_m3.stl"
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
 [[annotations]]
 path = "third_party/matttheamateur-emt-connectors/**"
 SPDX-FileCopyrightText = "matttheamateur"

@@ -10,6 +10,7 @@ dev = [
     "ruff",
     "mypy",
     "embreex>=4.4.0.post1",
+    "manifold3d>=4.0.0",
 ]
 
 [tool.uv]
