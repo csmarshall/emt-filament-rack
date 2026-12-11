@@ -319,7 +319,7 @@ function update() {
   sheet = reply.sheet_md;
   // Under a quarter of a stick left over means little margin for a miscut.
   const short = reply.spare.percent < 25;
-  const spare = el(short ? "b" : "span", `${reply.spare.text} (${reply.spare.percent}% of a stick) spare`, { className: short ? "short" : "" });
+  const spare = el(short ? "b" : "span", `${reply.spare.text} spare - ${reply.spare.percent}% of a stick`, { className: short ? "short" : "" });
   $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
     spare, `), ${reply.waste_note}.`);
   const { length_mm: l, width_mm: w, height_mm: h } = reply.footprint, kg = reply.weight;
