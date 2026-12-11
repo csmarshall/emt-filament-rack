@@ -147,7 +147,7 @@ _CUBE_IN = Params.cube / INCH
 # What a fresh page shows; a link leaves out anything equal to this. Lengths are cut lengths in inches, spools in mm.
 DEFAULT_STATE: dict = {
     "unit": "in", "long": 18 - _CUBE_IN, "level_height": 12 - _CUBE_IN, "depth": 6.0, "half_depth": (6 + _CUBE_IN) / 2 - _CUBE_IN,
-    "half_level_height": None, "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
+    "half_level_height": None, "emt_kg_per_m": 0.43, "fill_percent": 80.0, "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
     "spool_widths": [70.0, 55.0], "levels": [{"kind": "full", "bays": None}] * 4,
 }
 _ORDER = list(DEFAULT_STATE)
@@ -235,12 +235,45 @@ def decode_state(link: str) -> str:
         return json.dumps({"error": f"This link could not be read ({e}), so the default rack is shown."})
 
 
+ASA_G_PER_CM3 = 1.07  # printed density; stated on the page
+
+
+def _positive(request: dict, name: str, default: float, top: float | None = None) -> float:
+    value = _number(request, name) if name in request else default
+    if not (value > 0 and (top is None or value <= top)):
+        raise ValueError(f"{name} must be above zero" + (f" and at most {top:g}" if top else ""))
+    return value
+
+
+def _footprint(meshes: list[dict], parts: dict) -> dict:
+    """The box around every part as placed, in mm: length (left to right), width (front to back) and height."""
+    low, high = [math.inf] * 3, [-math.inf] * 3
+    for mesh in meshes:
+        (x0, y0, z0), (x1, y1, z1) = parts[mesh["kind"]]["bounds"]
+        for corner in ((x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)):
+            for axis in range(3):
+                v = sum(mesh["matrix"][axis][k] * corner[k] for k in range(3)) + mesh["matrix"][axis][3]
+                low[axis], high[axis] = min(low[axis], v), max(high[axis], v)
+    return {"length_mm": high[0] - low[0], "width_mm": high[1] - low[1], "height_mm": high[2] - low[2]}
+
+
+def _weight(p: Params, counts: dict, parts: dict, request: dict) -> dict:
+    """An empty rack: conduit by length, printed parts by model volume, density and how solid they are printed."""
+    per_metre = _positive(request, "emt_kg_per_m", 0.43)
+    solid = _positive(request, "fill_percent", 80.0, 100) / 100
+    conduit = sum(row.cut * row.qty for row in model.cut_list(p)) / 1000 * per_metre
+    printed = sum(parts[kind]["volume_cm3"] * qty for kind, qty in counts.items()) * ASA_G_PER_CM3 * solid / 1000
+    return {"conduit_kg": conduit, "printed_kg": printed, "total_kg": conduit + printed}
+
+
 def build(request: str, parts: str) -> str:
     """Everything the page shows for one request, or {"error": message}."""
     try:
         data = json.loads(request)
         p = params(data)
         _check_headroom(p, data.get("spools", [200, 160]), data.get("unit", "in"))
+        table = json.loads(parts)
+        meshes = _meshes(p, table)
         placed = _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55]))
         reply = {
             "parts": model.part_counts(p),
@@ -251,7 +284,9 @@ def build(request: str, parts: str) -> str:
             "sticks_used": model.sticks_used(p),
             "stick_in": round(p.stick / INCH, 3),
             "capacity": {shelf: sum(s["shelf"] == shelf for s in placed) for shelf in ("full", "half")},
-            "meshes": _meshes(p, json.loads(parts)),
+            "meshes": meshes,
+            "footprint": _footprint(meshes, table),
+            "weight": _weight(p, model.part_counts(p), table, data),
             "pipes": _pipes(p),
             "spools": _spools(p, data.get("spools", [200, 160])),
             "placed_spools": placed,

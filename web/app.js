@@ -9,8 +9,10 @@ const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
 // Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
 const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
 const SPOOL_DEFAULTS = { big: 200, little: 160, bigw: 70, littlew: 55 }; // mm, exact so the default link stays empty
-const COLOURS = { "3-way": 0x2a9d4b, "4-way tee": 0xe8731a, "5-way": 0x2b6fc4, tee: 0x9b3fb5, elbow: 0xc0182b,
-  "sliding clamp": 0xd9b200, "foot plug": 0x333333 };
+// The colour of each printed part in the 3D view; the parts table shows the same colour beside its name.
+const COLOURS = { "3-way": 0x35d06a, "4-way tee": 0xff8a2b, "5-way": 0x3d8bff, tee: 0xb85cff, elbow: 0xff4d5e,
+  "sliding clamp": 0xffd21f, "foot plug": 0x555a66 };
+const css = (kind) => `#${COLOURS[kind].toString(16).padStart(6, "0")}`;
 
 let web, table, sheet = "", shownBays = 2;
 let levels = [0, 1, 2, 3].map(() => ({ kind: "full", bays: null }));
@@ -58,6 +60,7 @@ function pageState() {
   return { unit: $("units").value, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"),
     half_level_height: posts.split() ? inches("half_level_height") : null,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"),
+    emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"),
     spools: [mm("big"), mm("little")], spool_widths: [mm("bigw"), mm("littlew")], levels };
 }
 
@@ -67,6 +70,8 @@ function applyState(state) {
   for (const id of Object.keys(DEFAULTS)) setInches(id, state[id]);
   posts.show(state.half_level_height !== null);
   if (state.half_level_height !== null) setInches("half_level_height", state.half_level_height);
+  $("emt_weight").value = state.emt_kg_per_m;
+  $("fill").value = state.fill_percent;
   setInches("kerf", state.kerf);
   setInches("stick", state.stick);
   ["big", "little"].forEach((id, i) => setInches(id, state.spools[i] / INCH));
@@ -85,7 +90,7 @@ function updateLink() {
   const link = web.encode_state(JSON.stringify(state));
   const query = link ? `#${link}` : "";
   history.replaceState(null, "", `${location.pathname}${location.search}${query}`);
-  $("share").value = `${location.origin}${location.pathname}${location.search}${query}`;
+  $("share").href = `${location.origin}${location.pathname}${location.search}${query}`;
 }
 
 // Each length field keeps its exact value in inches beside what it shows, so changing units never drifts.
@@ -142,6 +147,13 @@ function drawEditor() {
 function fillTable(id, header, rows) {
   const line = (cells, tag) => { const tr = el("tr"); tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c)))); return tr; };
   $(id).replaceChildren(line(header, "th"), ...rows.map((r) => line(r, "td")));
+}
+
+function swatch(kind) {
+  const cell = el("td");
+  cell.append(el("span", "", { className: "swatch", title: `${kind}: this colour in the 3D view` }));
+  cell.firstChild.style.background = css(kind);
+  return cell;
 }
 
 function stlLink(kind) {
@@ -253,7 +265,7 @@ async function drawRack(reply) {
   if (turn !== drawing) return; // a newer request has taken over
   rack.clear();
   reply.meshes.forEach((m, i) => {
-    const mesh = new THREE.Mesh(shapes[i], new THREE.MeshStandardMaterial({ color: COLOURS[m.kind], flatShading: true }));
+    const mesh = new THREE.Mesh(shapes[i], new THREE.MeshStandardMaterial({ color: COLOURS[m.kind], emissive: COLOURS[m.kind], emissiveIntensity: 0.3, flatShading: true }));
     mesh.matrixAutoUpdate = false;
     mesh.matrix.set(...m.matrix.flat());
     rack.add(mesh);
@@ -297,7 +309,7 @@ function update() {
     const value = inches(id);
     $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
   }
-  const request = { half_level_height: posts.split() ? inches("half_level_height") : null, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
+  const request = { emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"), half_level_height: posts.split() ? inches("half_level_height") : null, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
     spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH), unit: $("units").value };
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
@@ -310,10 +322,16 @@ function update() {
   const spare = el(left < 0.25 ? "b" : "span", `${left.toFixed(2)} of a stick spare`, { className: left < 0.25 ? "short" : "" });
   $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
     spare, `), ${reply.waste_note}.`);
+  const { length_mm: l, width_mm: w, height_mm: h } = reply.footprint, kg = reply.weight;
+  const lb = (x) => `${(x * 2.20462).toFixed(0)} lb`;
+  $("footprint").textContent = `${show(l)} long × ${show(w)} deep × ${show(h)} high (the rack alone: leveling feet and spool overhang not included). `
+    + `Estimated weight, empty: ${kg.total_kg.toFixed(1)} kg (${lb(kg.total_kg)}): conduit ${kg.conduit_kg.toFixed(1)} kg, printed parts `
+    + `${kg.printed_kg.toFixed(1)} kg (ASA at 1.07 g/cm³, ${typed("fill")}% solid).`;
   const { full, half } = reply.capacity;
   $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
     + (levels.some((l) => l.kind === "half") ? `, ${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.` : ".");
-  fillTable("parts", ["Printed part", "Qty", "File"], Object.entries(reply.parts).map(([kind, qty]) => [kind, String(qty), stlLink(kind)]));
+  fillTable("parts", ["In 3D view", "Printed part", "Qty", "File"],
+    Object.entries(reply.parts).map(([kind, qty]) => [swatch(kind), kind, String(qty), stlLink(kind)]));
   fillTable("cuts", ["Cut", "Qty", "Use"], reply.cuts.map((c) => [show(c.cut_mm), String(c.qty), c.uses.join(", ")]));
   $("sticks").replaceChildren(...reply.sticks.map((s) => el("li", s.map((c) => show(c * INCH)).join(", "))));
   $("spools").replaceChildren(...reply.spools.map(spoolSvg));
@@ -369,11 +387,17 @@ async function start() {
   posts.show(posts.split());
   $("split_post").onclick = posts.toggle;
   $("join_post").onclick = posts.toggle;
-  $("copy").onclick = async () => {
-    $("share").select();
-    try { await navigator.clipboard.writeText($("share").value); $("copy").textContent = "Copied"; }
-    catch { $("copy").textContent = "Press Ctrl+C"; }
-    setTimeout(() => { $("copy").textContent = "Copy link"; }, 1500);
+  $("share").onclick = async (event) => { // copies the link instead of following it
+    event.preventDefault();
+    let text;
+    try {
+      await navigator.clipboard.writeText($("share").href);
+      text = "✓ Copied";
+    } catch {
+      text = "Could not copy: right-click and copy the link address";
+    }
+    $("share").textContent = text;
+    setTimeout(() => { $("share").textContent = "Copy link to this rack"; }, 2000);
   };
   $("add_full").onclick = () => {
     const firstHalf = levels.findIndex((l) => l.kind === "half");
