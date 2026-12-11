@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Defaults: long 18", level height 12", depth 6" cut (`6*INCH + 26`), half depth `depth / 2`, bays 2, 4 full levels, raised on. They reproduce today's cut sheet exactly.
-- All input lengths are centre to centre; cut = span - 26 mm (`Params.cube`).
+- The page's inputs are cut lengths; `web.build` converts with span = cut + 26 mm (`Params.cube`). `Params` stays centre to centre. Default inputs are the exact values (18" - 26 mm and so on), shown to two decimals, so the default reply equals the committed cut sheet.
 - `rack/` modules used by the page import the standard library only.
 - Modified connectors: bore 18.2, side holes 2.6; sliding clamp through bore 18.5. CC BY-SA 4.0 with credit to matttheamateur, on the page too, with the disclaimer.
 - Stick 10 ft, kerf 1/8".
@@ -26,7 +26,7 @@
 - Top level with a gap (`bays=3`, top `(True, False, True)`): two separate frames, every conduit end in a socket, no connector without a post under it.
 - A level with every bay off: refused with a message, not drawn as floating posts.
 - Blank, zero, negative or non-numeric input from the page: a readable message, never a traceback or a frozen page.
-- Half depth so large or small that the clamp hits a connector (`depth - half_depth < 52 mm` or `half_depth < 3.07"`): refused.
+- Half depth so large or small that the clamp hits a connector (`depth - half_depth < 78 mm` or `half_depth < 78 mm`; the clamp is 78 mm long): refused.
 - A wide design (`bays=8`, 10 levels): counts stay right and the page stays usable.
 
 ---
@@ -102,8 +102,9 @@ Add `test_unraised`: `Params(raised=False)` has 4 levels of nodes, no 431.2 mm p
 - `parts.json`: `{kind: {"stl": str, "sockets": [[x,y,z]...], "centre": [x,y,z]}}` for every printed kind but the foot plug. For the clamp, `centre` is the point on the through axis under the socket, and `"axis": [x,y,z]` is the through direction.
 - `place.matrix(part: dict, needed: set[Direction], position: tuple[float, float, float], axis: Direction | None = None) -> list[list[float]]` (proper rotations only; ValueError when none fits). `connectors.placement` uses it.
 - `report.tables(p) -> str`, `report.sheet(p) -> str` (moved from `make_cut_sheet`).
-- `web.build(request: str, parts: str) -> str`. Request: `{"long","level_height","depth","half_depth","bays","levels":[{"kind","bays":[bool]}],"raised"}`, lengths in inches. Reply: `{"error": str}` or `{"parts":{kind:qty},"cuts":[{"cut_in","cut_mm","qty","uses"}],"sticks":[[cut_in]],"sheet_md":str,"meshes":[{"kind","matrix"}],"pipes":[{"from":[x,y,z],"to":[x,y,z]}]}` in mm. Every `ValueError`, `KeyError` and `TypeError` becomes `error`.
+- `web.build(request: str, parts: str) -> str`. Request: `{"long","level_height","depth","half_depth","bays","levels":[{"kind","bays":[bool]}],"raised"}`, cut lengths in inches. Reply: `{"error": str}` or `{"parts":{kind:qty},"cuts":[{"cut_in","cut_mm","qty","uses"}],"sticks":[[cut_in]],"sheet_md":str,"meshes":[{"kind","matrix"}],"pipes":[{"from":[x,y,z],"to":[x,y,z]}]}` in mm. Every `ValueError`, `KeyError` and `TypeError` becomes `error`.
 
+- [ ] **Step 0:** `model.add_bay(levels: tuple[Level, ...], bays: int) -> tuple[Level, ...]` (spec, "Adding a bay"), reachable from the page through `web`. Test: with patterns tall, tall, short the new bay is third and tall; with short, tall, tall it is last and tall; a tie takes the rightmost pattern.
 - [ ] **Step 1: Failing tests** in `tests/test_web.py`: `test_default_reply_matches_cut_sheet` (`sheet_md == (ROOT/"docs/CUT_SHEET.md").read_text()`); `test_bad_input_is_an_error` over `""`, `"{}"`, `"long": null`, `"long": "abc"`, `"bays": 0`; `test_meshes_cover_nodes` with half levels and a top gap (one mesh per node plus foot plugs); `test_parts_json_is_current` (regenerating in memory equals the file); `test_stdlib_only` (subprocess `python -I -S -c` with `sys.path` set to the repo root, imports `rack.web`).
 - [ ] **Step 2:** Run, expect FAIL.
 - [ ] **Step 3:** Implement. The existing conduit-seating test in `test_rack.py` is also parametrized over `Params(levels=(F, F, H, H))` and the gap design, with clamps placed.
@@ -118,7 +119,7 @@ Add `test_unraised`: `Params(raised=False)` has 4 levels of nodes, no 431.2 mm p
 
 - [ ] **Step 1: Failing test:** `test_site_is_complete`: after `build(tmp_path)`, every `stl` named in `parts.json` and `rack/web.py` exist under `tmp_path`, and `index.html` contains `matttheamateur`, `CC BY-SA 4.0` and a link to the disclaimer.
 - [ ] **Step 2:** Run, expect FAIL.
-- [ ] **Step 3:** Implement. Inputs in inches with the resulting cut length beside each; the level grid as in the planner (bay switches only on half levels and the top level); orbit view; print list with STL download links; cut table, stick layout and a "download cut sheet" button; errors shown in place while the last good drawing stays. Pyodide and three.js load from a CDN at exact versions, the current stable ones, each written once in `app.js`; show "loading" until ready.
+- [ ] **Step 3:** Implement. Inputs are cut lengths in inches with the centre-to-centre length beside each; the level grid as in the planner (bay switches only on half levels and the top level); print and cut tables at the top of the right column, then the orbit view; sticks to buy and fraction used; spool capacity (`reply["capacity"]`, spool widths editable, 70 and 55 mm assumed); spool side view (spec, Outputs), its geometry in a tested `model.spool_fit(diameter, rail_spacing, pitch)`; print list with STL download links; cut table, stick layout and a "download cut sheet" button; errors shown in place while the last good drawing stays. Pyodide and three.js load from a CDN at exact versions, the current stable ones, each written once in `app.js`; show "loading" until ready.
 - [ ] **Step 4:** Checks pass. Then `uv run python -m tools.build_site --out site && python3 -m http.server -d site 8000`; in a browser confirm the default counts equal `docs/CUT_SHEET.md`, try each Review Focus case, check the console is clean, and screenshot for the owner.
 - [ ] **Step 5:** Commit `feat(#8): rack builder page`.
 

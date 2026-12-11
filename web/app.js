@@ -1,0 +1,313 @@
+// The page: reads the inputs, asks rack/web.py (run by Pyodide) for the answer and draws it. No rack rules live here.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const $ = (id) => document.getElementById(id);
+const INCH = 25.4, CUBE_IN = 26 / INCH, ROD_MM = 17.93;
+const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
+// Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
+const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
+const COLOURS = { "3-way": 0x2a9d4b, "4-way tee": 0xe8731a, "5-way": 0x2b6fc4, tee: 0x9b3fb5, elbow: 0xc0182b,
+  "sliding clamp": 0xd9b200, "foot plug": 0x333333 };
+
+let web, table, sheet = "", shownBays = 2;
+let levels = [0, 1, 2, 3].map(() => ({ kind: "full", bays: null }));
+
+function el(tag, text, attrs = {}) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  Object.assign(node, attrs);
+  return node;
+}
+
+// Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
+const LENGTHS = ["stick", "long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
+const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
+const field = (inches) => (inches * perInch()).toFixed(2);
+const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
+// Each length field keeps its exact value in inches beside what it shows, so changing units never drifts.
+const inches = (id) => ($(id).dataset.in === "" ? null : Number($(id).dataset.in));
+function remember(id) {
+  $(id).dataset.in = typed(id) === null ? "" : String(typed(id) / perInch());
+}
+
+function setInches(id, value) {
+  $(id).dataset.in = String(value);
+  $(id).value = field(value);
+}
+
+function changeUnits() {
+  for (const id of LENGTHS) {
+    if (inches(id) !== null) $(id).value = field(inches(id));
+  }
+  for (const node of document.querySelectorAll(".u")) node.textContent = $("units").value;
+  update();
+}
+
+const typed = (id) => ($(id).value === "" ? null : Number($(id).value));
+
+
+// Full levels below the top always run every bay.
+function tidyLevels() {
+  levels.forEach((level, i) => { if (level.kind === "full" && i < levels.length - 1) level.bays = null; });
+}
+
+function drawEditor() {
+  const rows = levels.map((level, i) => {
+    const row = el("div", undefined, { className: "level" });
+    row.append(el("b", `${i + 1} ${level.kind}`));
+    const editable = level.kind === "half" || i === levels.length - 1;
+    for (let b = 0; b < shownBays; b++) {
+      const on = !level.bays || level.bays[b];
+      const button = el("button", "", { type: "button", className: on ? "bay on" : "bay", disabled: !editable, title: `bay ${b + 1}` });
+      button.onclick = () => {
+        const bays = level.bays || Array(shownBays).fill(true);
+        bays[b] = !bays[b];
+        level.bays = bays;
+        update();
+      };
+      row.append(button);
+    }
+    const remove = el("button", "×", { type: "button", title: "remove level" });
+    remove.onclick = () => { levels.splice(i, 1); update(); };
+    row.append(remove);
+    return row;
+  });
+  $("levels").replaceChildren(...rows.reverse());
+}
+
+function fillTable(id, header, rows) {
+  const line = (cells, tag) => { const tr = el("tr"); tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c)))); return tr; };
+  $(id).replaceChildren(line(header, "th"), ...rows.map((r) => line(r, "td")));
+}
+
+function stlLink(kind) {
+  const cell = el("td");
+  cell.append(el("a", "STL", { href: table[kind].stl, download: "" }));
+  return cell;
+}
+
+function spoolSvg(spool) {
+  const { shelf, diameter, rail_spacing: apart, pitch, fit } = spool;
+  const r = ROD_MM / 2, width = 300, height = pitch + 120;
+  const circle = (x, y, radius, fill, stroke) => `<circle cx="${x}" cy="${y}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  const rails = (y) => [-apart / 2, apart / 2].map((x) => circle(x, y, r, "#9aa1a8", "#444")).join("");
+  const spoolShape = fit ? circle(0, -fit.above_rail_centres, diameter / 2, fit.room < 0 ? "#c0182b55" : "#2b6fc433", "#2b6fc4")
+    + circle(0, -fit.above_rail_centres, 26, "none", "#2b6fc4") : "";
+  const note = fit ? `${show(fit.top)} above rail centres, ${show(fit.room)} to spare` : "falls between the rails";
+  const figure = el("figure");
+  figure.innerHTML = `<figcaption></figcaption><svg width="210" height="${height * 0.7}" viewBox="${-width / 2} ${-pitch - 40} ${width} ${height}">
+    <line x1="${-width / 2}" x2="${width / 2}" y1="${-pitch}" y2="${-pitch}" stroke="#bbb" stroke-dasharray="6"/>
+    ${rails(-pitch)}${rails(0)}${spoolShape}</svg>`;
+  figure.querySelector("figcaption").textContent = `${shelf} shelf, ${show(diameter)} spool: ${note}`;
+  return figure;
+}
+
+// 3D view, z up.
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 10, 100000);
+camera.up.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+$("view").append(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+const rack = new THREE.Group();
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-1, -2, 3);
+scene.add(rack, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.4));
+const stls = new Map();
+let framed = "";
+
+function render() { renderer.render(scene, camera); }
+controls.addEventListener("change", render);
+new ResizeObserver(() => {
+  const { clientWidth: w, clientHeight: h } = $("view");
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  render();
+}).observe($("view"));
+
+// A faint square post on the floor to the right of the rack, in line with its back wall: feet on its front, centimetres on its side.
+const ruler = new THREE.Group();
+scene.add(ruler);
+const SIDE = 26; // mm, the same cross-section as a connector
+
+function label(text, x, y, z) {
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: 256, height: 64 });
+  const pen = canvas.getContext("2d");
+  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
+  pen.fillText(text, 128, 32);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  sprite.position.set(x, y, z);
+  sprite.scale.set(125, 31, 1);
+  return sprite;
+}
+
+function drawRuler(left, height) {
+  ruler.clear();
+  const tall = Math.ceil((height + 100) / (12 * INCH)) * 12 * INCH;
+  const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
+    new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  post.position.set(left, 0, tall / 2);
+  const ticks = [];
+  // The design's units go on the left edge, the other scale on the right; the middle edge stays blank.
+  const metric = $("units").value === "cm";
+  const mark = (z, fraction, text, onLeft) => {
+    const length = SIDE * fraction;
+    if (onLeft) ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
+    else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
+    if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
+  };
+  for (let i = 0; i * INCH <= tall; i++) {
+    mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
+  }
+  for (let cm = 5; cm * 10 <= tall; cm += 5) {
+    mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+}
+
+// The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
+function drawFloor(box) {
+  const points = [box.min.y + SIDE / 2, box.max.y - SIDE / 2].flatMap((y) => [
+    new THREE.Vector3(box.min.x - 1000, y, 0), new THREE.Vector3(box.max.x + 1300, y, 0)]);
+  const line = new THREE.LineBasicMaterial({ color: 0x8a8f98, transparent: true, opacity: 0.55 });
+  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), line);
+}
+
+function geometry(kind) {
+  if (!stls.has(kind)) stls.set(kind, new STLLoader().loadAsync(table[kind].stl));
+  return stls.get(kind);
+}
+
+let drawing = 0;
+async function drawRack(reply) {
+  const turn = ++drawing;
+  const shapes = await Promise.all(reply.meshes.map((m) => geometry(m.kind)));
+  if (turn !== drawing) return; // a newer request has taken over
+  rack.clear();
+  reply.meshes.forEach((m, i) => {
+    const mesh = new THREE.Mesh(shapes[i], new THREE.MeshStandardMaterial({ color: COLOURS[m.kind], flatShading: true }));
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.set(...m.matrix.flat());
+    rack.add(mesh);
+  });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.4, roughness: 0.4 });
+  for (const pipe of reply.pipes) {
+    const a = new THREE.Vector3(...pipe.from), b = new THREE.Vector3(...pipe.to);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(ROD_MM / 2, ROD_MM / 2, a.distanceTo(b), 20), steel);
+    mesh.position.addVectors(a, b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    rack.add(mesh);
+  }
+  const spools = new THREE.Group(); // kept out of the box below, so the ruler and camera follow the rack itself
+  for (const spool of reply.placed_spools) {
+    const disc = new THREE.CylinderGeometry(spool.diameter / 2, spool.diameter / 2, spool.width * 0.92, 32).rotateZ(Math.PI / 2);
+    const mesh = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ color: spool.shelf === "half" ? 0xf29a9a : 0x8ccaf0,
+      transparent: true, opacity: 0.35, depthWrite: false }));
+    mesh.position.set(...spool.centre);
+    spools.add(mesh);
+  }
+  const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  rack.add(spools, drawFloor(box));
+  drawRuler(box.max.x + 320, box.max.z);
+  ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
+  const key = size.toArray().map(Math.round).join();
+  if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
+    framed = key;
+    const far = Math.max(size.x, size.z) * 2.4;
+    camera.position.set(centre.x + far * 0.45, centre.y - far, centre.z + far * 0.2);
+    controls.target.copy(centre);
+    controls.update();
+  }
+  render();
+}
+
+function update() {
+  tidyLevels();
+  $("kerf_row").hidden = $("tube_cutter").checked;
+  drawEditor();
+  for (const id of Object.keys(DEFAULTS)) {
+    const value = inches(id);
+    $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
+  }
+  const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
+    raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
+    spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH), unit: $("units").value };
+  const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
+  $("error").textContent = reply.error || "";
+  if (reply.error) return; // keep the last good drawing
+  sheet = reply.sheet_md;
+  // Under a quarter of a stick left over means little margin for a miscut.
+  const left = reply.sticks.length - reply.sticks_used;
+  const spare = el(left < 0.25 ? "b" : "span", `${left.toFixed(2)} of a stick spare`, { className: left < 0.25 ? "short" : "" });
+  $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
+    spare, `), ${reply.waste_note}.`);
+  const { full, half } = reply.capacity;
+  $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
+    + (levels.some((l) => l.kind === "half") ? `, ${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.` : ".");
+  fillTable("parts", ["Printed part", "Qty", "File"], Object.entries(reply.parts).map(([kind, qty]) => [kind, String(qty), stlLink(kind)]));
+  fillTable("cuts", ["Cut", "Qty", "Use"], reply.cuts.map((c) => [show(c.cut_mm), String(c.qty), c.uses.join(", ")]));
+  $("sticks").replaceChildren(...reply.sticks.map((s) => el("li", s.map((c) => show(c * INCH)).join(", "))));
+  $("spools").replaceChildren(...reply.spools.map(spoolSvg));
+  drawRack(reply).catch((e) => { $("error").textContent = `Could not draw the rack: ${e.message}`; });
+}
+
+// Runs once the field is committed, not on each keystroke: typing "10" must not pass through 1 bay and lose the switches.
+function changeBays() {
+  const wanted = typed("bays");
+  if (!Number.isInteger(wanted) || wanted < 1 || wanted > 12) return update(); // the rules say what is wrong
+  while (shownBays < wanted) {
+    levels = JSON.parse(web.add_bay(JSON.stringify({ bays: shownBays, levels }))).levels;
+    shownBays++;
+  }
+  shownBays = wanted;
+  for (const level of levels) if (level.bays) level.bays = level.bays.slice(0, wanted);
+  update();
+}
+
+async function start() {
+  $("inputs").inert = true; // nothing typed before the listeners exist would be noticed
+  for (const id of LENGTHS) {
+    if (id in DEFAULTS) setInches(id, DEFAULTS[id]);
+    else remember(id);
+  }
+  const python = await loadPyodide();
+  python.FS.mkdirTree("rack");
+  for (const name of SOURCES) {
+    const response = await fetch(`rack/${name}.py`);
+    if (!response.ok) throw new Error(`rack/${name}.py: ${response.status}`);
+    python.FS.writeFile(`rack/${name}.py`, await response.text());
+  }
+  web = python.pyimport("rack.web");
+  table = await (await fetch("models/parts.json")).json();
+  $("inputs").addEventListener("input", (event) => {
+    const { id } = event.target;
+    if (id === "bays") return; // handled on "change"
+    if (id === "units") return changeUnits();
+    if (LENGTHS.includes(id)) remember(id);
+    update();
+  });
+  $("bays").addEventListener("change", changeBays);
+  $("inputs").addEventListener("submit", (event) => event.preventDefault());
+  $("add_full").onclick = () => {
+    const firstHalf = levels.findIndex((l) => l.kind === "half");
+    levels.splice(firstHalf < 0 ? levels.length : firstHalf, 0, { kind: "full", bays: null });
+    update();
+  };
+  $("add_half").onclick = () => { levels.push({ kind: "half", bays: null }); update(); };
+  $("download").onclick = () => {
+    const url = URL.createObjectURL(new Blob([sheet], { type: "text/markdown" }));
+    el("a", "", { href: url, download: "CUT_SHEET.md" }).click();
+    URL.revokeObjectURL(url);
+  };
+  $("status").textContent = "";
+  $("inputs").inert = false;
+  update();
+}
+
+start().catch((e) => { $("status").textContent = ""; $("error").textContent = `The builder could not start: ${e.message}`; });

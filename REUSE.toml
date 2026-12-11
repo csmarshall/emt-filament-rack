@@ -7,7 +7,7 @@ SPDX-FileCopyrightText = "2026 Charles Marshall"
 SPDX-License-Identifier = "CC-BY-NC-SA-4.0"
 
 [[annotations]]
-path = ["tools/**", ".github/**", "**/*.py", "pyproject.toml", ".gitignore", "REUSE.toml"]
+path = ["tools/**", "web/**", ".github/**", "**/*.py", "pyproject.toml", ".gitignore", "REUSE.toml"]
 SPDX-FileCopyrightText = "2026 Charles Marshall"
 SPDX-License-Identifier = "MIT"
 

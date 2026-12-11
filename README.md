@@ -19,7 +19,7 @@ Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printa
 | 12" | 10.98" (278.8 mm) | 18 | vertical |
 | 7.02" | 6.00" (152.4 mm) | 15 | depth rail |
 
-59 pieces, 729.0" of conduit, 7 sticks of 10 ft with a 0.125" kerf. Top shelf rail centres are 55.7" above the bottom of the foot plugs, before adding the leveling feet (calculated).
+59 pieces, 729.0" of conduit, 7 sticks of 10 ft to buy (6.07 used), assuming a tube cutter, which loses nothing per cut. Top shelf rail centres are 55.7" above the bottom of the foot plugs, before adding the leveling feet (calculated).
 
 | Printed part | Qty |
 |---|---|
@@ -47,6 +47,10 @@ For the first test, open [`models/test_print_U1_ASA.3mf`](models/test_print_U1_A
 3. The full batch.
 
 The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and writes "I don't know that I would use this for anything very structural". The author's sockets have holes for 4 mm screws, resized here for M3. This build plans on ASA-CF (hardened nozzle; stiff but brittle, so thin socket walls can crack), a screw in each joint and cross-bracing. None of that is [settled](https://github.com/csmarshall/emt-filament-rack/issues/5) or tested yet.
+
+## Rack builder
+
+Enter your own lengths and shelf layout and get a drawing, a print list and a cut sheet. Run it locally with `uv run python -m tools.build_site && python3 -m http.server -d site`. It is set up to publish to GitHub Pages from `main`.
 
 ## Rebuilding
 

@@ -21,7 +21,7 @@ from tools.make_cut_sheet import ROOT, add_design_args, params_from
 log = logging.getLogger("diagrams")
 
 EXPLODE = 1.35  # node spacing multiplier in the exploded view
-COLOURS = {"3-way": "[0.2,0.65,0.3]", "4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot plug": "[0.2,0.2,0.2]"}
+COLOURS = {"tee": "[0.6,0.25,0.7]", "elbow": "[0.75,0.1,0.15]", "sliding clamp": "[0.85,0.7,0]", "3-way": "[0.2,0.65,0.3]", "4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot plug": "[0.2,0.2,0.2]"}
 
 
 def cylinder(a: np.ndarray, b: np.ndarray, d: float, colour: str) -> str:
@@ -41,7 +41,7 @@ def scad(p: Params, spread: float) -> str:
         kind = model.connector_kind(p, node)
         pos = np.array(p.position(node)) * spread
         t = connectors.placement(kind, needed[node], tuple(pos.tolist()))
-        stl = (connectors.STL_DIR / connectors.FILES[kind]).as_posix()
+        stl = (connectors.STL_DIR / connectors.stl_file(kind)).as_posix()
         lines.append(f'color({COLOURS[kind]}) multmatrix({t.tolist()}) import("{stl}");')
     for pipe in model.pipes(p):
         a = np.array(p.position(pipe.start))

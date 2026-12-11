@@ -16,9 +16,9 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 | Centre cube | 26 mm | measured | The tests check the seat position in the placed meshes. |
 | Conduit OD | 17.93 mm | assumed | EMT varies; measure your sticks. 0.07 mm total clearance is very tight. |
 | Stick length | 10 ft | assumed | |
-| Kerf | 1/8" | assumed | A tube cutter loses less; a chop saw may differ. |
+| Waste per cut | none | assumed | Conduit is cut with a tube cutter. With a saw, allow about the blade width. |
 | Cut length | span - 26 mm | calculated | |
-| Counts, cut list, 7 sticks | see CUT_SHEET.md | calculated | 746.8" plus kerfs cannot fit 6 sticks, so 7 is the minimum. |
+| Counts, cut list, 7 sticks | see CUT_SHEET.md | calculated | 729.0" cannot fit 6 sticks, so 7 is the minimum. |
 | Top shelf height | about 55.7" | calculated | Above the bottom of the foot plugs; add the leveling foot height. |
 | Foot plug | 17.7 mm stem with six crush ribs to 18.35 mm, 25.5 mm long, 4 mm x 26 mm collar, bored through | calculated | Fit in a printed socket is untested. The foot replaces the foot cap and stubs of the original brief. |
 | Insert nut | Hillman 881673, 1/4-20 x 20 mm, headless, hex drive | assumed | Product page; outer thread diameter not listed. |

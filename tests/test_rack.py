@@ -55,16 +55,16 @@ def test_stl_sockets(kind: str, count: int, bores: list[float]) -> None:
     assert all(25.9 <= s.depth <= 26.4 for s in found)
 
 
-def unfitted_ends(turn: np.ndarray) -> list:
+def unfitted_ends(turn: np.ndarray, p: Params = P) -> list:
     """Conduit ends with no socket around them, after turning every placed author mesh by `turn` about its node."""
-    needed, used = model.socket_directions(P), model.directions(P)
-    radius = P.conduit_od / 2
+    needed, used = model.socket_directions(p), model.directions(p)
+    radius = p.conduit_od / 2
     bad = []
-    for node in model.nodes(P):
-        kind = model.connector_kind(P, node)
-        origin = np.array(P.position(node))
-        mesh = connectors.load(connectors.FILES[kind]).copy()
-        placed = connectors.placement(kind, needed[node], P.position(node))
+    for node in model.nodes(p):
+        kind = model.connector_kind(p, node)
+        origin = np.array(p.position(node))
+        mesh = connectors.load(connectors.stl_file(kind)).copy()
+        placed = connectors.placement(kind, needed[node], p.position(node))
         about = np.eye(4)
         about[:3, :3] = turn
         about[:3, 3] = origin - turn @ origin
@@ -73,7 +73,7 @@ def unfitted_ends(turn: np.ndarray) -> list:
             axis = np.array(d, dtype=float)
             side = np.roll(np.abs(axis), 1)
             inside = origin + axis * 20  # well within the socket
-            seat = origin + axis * P.cube / 2
+            seat = origin + axis * p.cube / 2
             solid = mesh.contains([seat - axis * 0.5, inside + side * (radius + 1.5), inside - side * (radius + 1.5)])
             empty = mesh.contains([seat + axis * 0.5, inside, inside + side * (radius - 0.5), inside - side * (radius - 0.5)])
             if not solid.all() or empty.any():
@@ -84,6 +84,15 @@ def unfitted_ends(turn: np.ndarray) -> list:
 def test_conduit_seats_in_every_socket() -> None:
     """Every conduit end has a bore around it, walls beside it and its seat where the cut length expects."""
     assert unfitted_ends(np.eye(3)) == []
+
+
+@pytest.mark.parametrize("design", [
+    Params(levels=(model.Level(), model.Level(), model.Level("half"), model.Level("half"))),
+    Params(bays=3, levels=(model.Level(), model.Level(bays=(True, False, True)))),
+    Params(raised=False, levels=(model.Level(), model.Level("half"))),
+], ids=["half", "gap", "unraised"])
+def test_conduit_seats_in_other_designs(design: Params) -> None:
+    assert unfitted_ends(np.eye(3), design) == []
 
 
 @pytest.mark.parametrize("turn", [np.diag([-1.0, -1.0, 1.0]), np.diag([1.0, -1.0, -1.0])], ids=["half-turn", "upside-down"])

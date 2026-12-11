@@ -8,12 +8,14 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from rack.model import Direction
+from rack import place
+from rack.model import CLAMP, Direction
 
 log = logging.getLogger(__name__)
 
+CLAMP_FILE = "emt_5_inch_through_tee.stl"
 STL_DIR = Path(__file__).resolve().parent.parent / "third_party" / "matttheamateur-emt-connectors"
-FILES = {"3-way": "emt_5_inch_3_way.stl", "4-way tee": "emt_5_inch_4_way_tee.stl", "5-way": "emt-5-inch-5-way.stl"}
+FILES = {"tee": "emt_5_inch_tee.stl", "elbow": "emt_5_inch_elbow.stl", "3-way": "emt_5_inch_3_way.stl", "4-way tee": "emt_5_inch_4_way_tee.stl", "5-way": "emt-5-inch-5-way.stl"}
 
 
 @dataclass(frozen=True)
@@ -74,33 +76,27 @@ def centre(found: list[Socket]) -> np.ndarray:
     return out
 
 
-def rotations() -> list[np.ndarray]:
-    """The 24 proper rotations of a cube (no mirrors)."""
-    out = []
-    for perm in itertools.permutations(range(3)):
-        for signs in itertools.product((-1, 1), repeat=3):
-            m = np.zeros((3, 3))
-            m[range(3), perm] = signs
-            if np.linalg.det(m) > 0:
-                out.append(m)
-    return out
-
-
 @cache
 def kind_sockets(kind: str) -> tuple[Socket, ...]:
     """Sockets of a connector kind, read from its STL."""
     return tuple(sockets(load(FILES[kind])))
 
 
+def stl_file(kind: str) -> str:
+    """The author's STL a kind is made from."""
+    return CLAMP_FILE if kind == CLAMP else FILES[kind]
+
+
+@cache
+def part(kind: str) -> dict:
+    """Socket directions and centre of a kind, as `place.matrix` wants them."""
+    if kind == CLAMP:  # one socket at right angles to a through bore that runs along x, centred on the socket
+        return {"sockets": [[0, 1, 0]], "centre": [13.0, 13.0, 13.0], "axis": [1, 0, 0]}
+    found = list(kind_sockets(kind))
+    return {"sockets": [list(s.direction) for s in found], "centre": [round(float(v), 4) for v in centre(found)]}
+
+
 def placement(kind: str, needed: set[Direction], position: tuple[float, float, float]) -> np.ndarray:
     """4x4 transform putting a connector at `position` with a socket facing every direction in `needed`."""
-    found = list(kind_sockets(kind))
-    for rotation in rotations():
-        faces = {tuple(int(v) for v in rotation @ s.direction) for s in found}
-        if needed <= faces:
-            t = np.eye(4)
-            t[:3, :3] = rotation
-            t[:3, 3] = np.array(position) - rotation @ centre(found)
-            log.debug("%s at %s covers %s", kind, position, sorted(needed))
-            return t
-    raise ValueError(f"{kind} cannot cover {sorted(needed)}")
+    axis = (0, 1, 0) if kind == CLAMP else None
+    return np.array(place.matrix(part(kind), needed, position, axis))
