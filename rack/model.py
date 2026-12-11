@@ -227,10 +227,46 @@ def cut_list(p: Params) -> list[CutRow]:
     qty: Counter[float] = Counter()
     uses: dict[float, list[str]] = {}
     for pipe in pipes(p):
-        qty[pipe.span] += 1
-        if pipe.use not in uses.setdefault(pipe.span, []):
-            uses[pipe.span].append(pipe.use)
+        span = round(pipe.span, 6)
+        qty[span] += 1
+        if pipe.use not in uses.setdefault(span, []):
+            uses[span].append(pipe.use)
     return [CutRow(s, p.cut(s), qty[s], tuple(sorted(uses[s]))) for s in sorted(qty, reverse=True)]
+
+
+def sticks_used(p: Params) -> float:
+    """Conduit and kerfs as a fraction of sticks; `len(pack(p))` is the number to buy."""
+    return sum(p.cut(pipe.span) + p.kerf for pipe in pipes(p)) / p.stick
+
+
+def spool_capacity(p: Params, width: float) -> dict[str, int]:
+    """Spools of this width that stand side by side between the connectors, on the full and on the half shelves."""
+    out = {"full": 0, "half": 0}
+    for level in range(1 if p.raised else 0, len(p.frames)):  # the raised bottom frame is not a shelf
+        out[p.frames[level].kind] += sum(p.bays_on(level)) * int(p.cut(p.bay_width) // width)
+    return out
+
+
+def add_bay(levels: tuple[Level, ...], bays: int) -> tuple[Level, ...]:
+    """The levels with one more bay: it copies the height most bays have (a tie goes to the rightmost) and sits beside them."""
+    patterns = [tuple(level.bays is None or level.bays[b] for level in levels) for b in range(bays)]
+    most = max(patterns.count(x) for x in patterns)
+    source = max(b for b, x in enumerate(patterns) if patterns.count(x) == most)
+    out = []
+    for level, on in zip(levels, patterns[source], strict=True):
+        switches = [level.bays is None or level.bays[b] for b in range(bays)]
+        switches.insert(source + 1, on)
+        out.append(Level(level.kind, None if all(switches) else tuple(switches)))
+    return tuple(out)
+
+
+def spool_fit(diameter: float, rail_spacing: float, pitch: float, rail_od: float = Params.conduit_od) -> dict[str, float] | None:
+    """How a spool rests across two rails `rail_spacing` apart (centres), or None if it drops between them."""
+    reach, half = diameter / 2 + rail_od / 2, rail_spacing / 2
+    if reach <= half:
+        return None
+    up = math.sqrt(reach**2 - half**2)  # spool centre above the rail centres
+    return {"above_rail_centres": up, "top": up + diameter / 2, "room": pitch - rail_od / 2 - up - diameter / 2}
 
 
 def pack(p: Params) -> list[list[float]]:

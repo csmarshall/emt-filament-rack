@@ -1,0 +1,80 @@
+"""The page's entry point, and the table it draws from."""
+import json
+import subprocess
+import sys
+
+import pytest
+
+from rack import web
+from rack.model import Level, Params, add_bay, nodes, spool_capacity, spool_fit, sticks_used
+from tools import make_parts_table
+from tools.make_cut_sheet import ROOT
+
+CUBE_IN = 26 / 25.4
+FULL = {"kind": "full", "bays": None}
+PARTS = (ROOT / "models" / "parts.json").read_text() if (ROOT / "models" / "parts.json").exists() else "{}"
+
+
+def request(**changes: object) -> str:
+    base = {"long": 18 - CUBE_IN, "level_height": 12 - CUBE_IN, "depth": 6.0, "half_depth": (6 + CUBE_IN) / 2 - CUBE_IN,
+            "bays": 2, "levels": [FULL] * 4, "raised": True, "spools": [200, 160]}
+    return json.dumps(base | changes)
+
+
+def test_default_reply_matches_cut_sheet() -> None:
+    reply = json.loads(web.build(request(), PARTS))
+    assert reply["sheet_md"] == (ROOT / "docs" / "CUT_SHEET.md").read_text()
+    assert [(round(c["cut_in"], 2), c["qty"]) for c in reply["cuts"]] == [(16.98, 26), (10.98, 18), (6.0, 15)]
+
+
+@pytest.mark.parametrize("bad", ["", "{}", "[]", request(long=None), request(long="abc"), request(bays=0), request(bays=2.5),
+                                 request(bays=1000), request(levels=[FULL] * 500), request(depth=float("nan")),
+                                 request(levels=[{"kind": "full", "bays": [False, False]}])])
+def test_bad_input_is_an_error(bad: str) -> None:
+    reply = json.loads(web.build(bad, PARTS))
+    assert list(reply) == ["error"] and reply["error"]
+
+
+def test_meshes_cover_nodes() -> None:
+    levels = [FULL, FULL, {"kind": "half", "bays": [True, False, True]}]
+    reply = json.loads(web.build(request(bays=3, levels=levels), PARTS))
+    p = Params(bays=3, levels=(Level(), Level(), Level("half", (True, False, True))))
+    assert len(reply["meshes"]) == len(nodes(p)) + reply["parts"]["foot plug"]
+    assert any(m["kind"] == "sliding clamp" for m in reply["meshes"])
+
+
+def test_spools() -> None:
+    full, small = 6 * 25.4 + 26, (6 * 25.4 + 26) / 2
+    assert spool_fit(160, full, 304.8) is None  # falls between the rails
+    fit = spool_fit(200, full, 304.8)
+    assert fit is not None and round(fit["above_rail_centres"], 1) == 62.6
+    assert spool_fit(160, small, 304.8) is not None
+    reply = json.loads(web.build(request(), PARTS))
+    assert [(s["shelf"], s["diameter"], s["fit"] is None) for s in reply["spools"]] == [("full", 200, False), ("full", 160, True)]
+
+
+@pytest.mark.parametrize(("tall", "after"), [((2, 2, 1), (2, 2, 2, 1)), ((1, 2, 2), (1, 2, 2, 2)), ((2, 1), (2, 1, 1))])
+def test_add_bay(tall: tuple[int, ...], after: tuple[int, ...]) -> None:
+    levels = tuple(Level("half", tuple(t > i for t in tall)) for i in range(2))
+    new = add_bay(levels, len(tall))
+    assert tuple(sum((lv.bays or (True,) * len(after))[b] for lv in new) for b in range(len(after))) == after
+
+
+def test_parts_json_is_current() -> None:
+    assert json.loads((ROOT / "models" / "parts.json").read_text()) == json.loads(make_parts_table.table())
+
+
+def test_stdlib_only() -> None:
+    code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import rack.web"
+    subprocess.run([sys.executable, "-I", "-S", "-c", code], check=True)
+
+
+def test_sticks_used_and_capacity() -> None:
+    p = Params()
+    assert round(sticks_used(p), 2) == 6.14
+    assert spool_capacity(p, 70.0) == {"full": 48, "half": 0}  # the raised bottom frame holds none
+    assert spool_capacity(Params(raised=False), 70.0)["full"] == 48
+    assert spool_capacity(Params(levels=(Level(), Level("half", (True, False)))), 55.0) == {"full": 14, "half": 7}
+    reply = json.loads(web.build(request(), PARTS))
+    assert round(reply["sticks_used"], 2) == 6.14 and reply["capacity"] == {"full": 48, "half": 0}
+    assert "7 sticks of 10 ft to buy (6.14 used)" in reply["sheet_md"]
