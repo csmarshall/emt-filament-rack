@@ -184,15 +184,27 @@ def _read(key: str, text: str) -> object:
         value = float(text)
         if not math.isfinite(value):
             raise ValueError(f"{key} must be a number")
-        return int(value) if key == "bays" and value.is_integer() else value
+        if key == "bays":
+            if not (value.is_integer() and 1 <= value <= MAX_BAYS):
+                raise ValueError(f"bays must be a whole number from 1 to {MAX_BAYS}")
+            return int(value)
+        return value
     if key == "levels":
         out = []
-        for item in text.split(","):
+        items = text.split(",")
+        if len(items) > MAX_LEVELS:
+            raise ValueError(f"at most {MAX_LEVELS} levels")
+        for item in items:
             if not item or item[0] not in "FH" or set(item[1:]) - {"0", "1"}:
                 raise ValueError(f"levels: {item!r} is not F or H with optional bay switches")
+            if len(item) - 1 > MAX_BAYS:
+                raise ValueError(f"at most {MAX_BAYS} bay switches per level")
             out.append({"kind": "full" if item[0] == "F" else "half", "bays": [c == "1" for c in item[1:]] or None})
         return out
-    return [float(v) for v in text.split(",")]
+    values = [float(v) for v in text.split(",")]
+    if len(values) != len(default):
+        raise ValueError(f"{key} needs {len(default)} values")
+    return values
 
 
 def decode_state(link: str) -> str:

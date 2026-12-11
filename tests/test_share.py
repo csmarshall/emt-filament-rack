@@ -89,3 +89,9 @@ def test_the_waste_note_follows_the_units() -> None:
     state = DEFAULT | {"tube_cutter": False, "kerf": 0.25, "unit": "cm"}
     assert "assuming 0.635 cm lost per cut" in json.loads(web.build(json.dumps(state), parts))["waste_note"]
     assert 'assuming 0.25" lost per cut' in json.loads(web.build(json.dumps(state | {"unit": "in"}), parts))["waste_note"]
+
+
+@pytest.mark.parametrize("bad", ["bays=1000000", "bays=13", "bays=0", "bays=2.5", "levels=" + ",".join(["F"] * 21), "levels=F" + "1" * 13,
+                                 "spools=200", "spools=200,160,100", "spool_widths=70", "levels="])
+def test_a_link_cannot_ask_for_more_than_the_builder_allows(bad: str) -> None:
+    assert "error" in json.loads(web.decode_state(bad))
