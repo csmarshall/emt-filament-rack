@@ -60,12 +60,13 @@ def resolve(profile_dir: Path, kind: str, name: str) -> dict:
     return merged
 
 
-def build_project_settings(profile_dir: Path) -> dict:
+def build_project_settings(profile_dir: Path, overrides: dict | None = None) -> dict:
     """Flattened printer, process and filament settings for the project."""
     printer = resolve(profile_dir, "machine", PRINTER)
     process = resolve(profile_dir, "process", PROCESS)
     filament = resolve(profile_dir, "filament", FILAMENT)
-    cfg = {k: v for k, v in {**printer, **process, **OVERRIDES}.items() if k not in META_KEYS}
+    overrides = OVERRIDES if overrides is None else overrides
+    cfg = {k: v for k, v in {**printer, **process, **overrides}.items() if k not in META_KEYS}
     for key in sorted(set(filament) - META_KEYS):
         value = filament[key][0] if isinstance(filament[key], list) and filament[key] else filament[key]
         if isinstance(value, str):
@@ -81,7 +82,7 @@ def build_project_settings(profile_dir: Path) -> dict:
         "filament_ids": [filament.get("filament_id", "")] * SLOTS,
         "filament_colour": ["#3A3A3A"] * SLOTS,
         # One entry for the process, one per filament slot, one for the printer.
-        "different_settings_to_system": [";".join(OVERRIDES)] + [""] * (SLOTS + 1),
+        "different_settings_to_system": [";".join(overrides)] + [""] * (SLOTS + 1),
         "inherits_group": [""] * (SLOTS + 2),
     })
     return cfg
@@ -133,7 +134,7 @@ def model_settings_xml(name: str, overrides: dict) -> str:
 
     The object id and the part id both refer to object 1 in 3dmodel.model: a
     plain mesh object is its own single part."""
-    settings = "\n".join(f'    <metadata key="{k}" value="{escape(overrides[k])}"/>' for k in OBJECT_KEYS)
+    settings = "\n".join(f'    <metadata key="{k}" value="{escape(overrides[k])}"/>' for k in overrides)
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <config>
   <object id="1">
@@ -163,7 +164,7 @@ RELS = '''<?xml version="1.0" encoding="UTF-8"?>
 '''
 
 
-def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]]) -> tuple[str, str]:
+def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], overrides: dict | None = None) -> tuple[str, str]:
     """3D model and per-object settings XML for several objects, built from the single-object writers."""
     objects, items, settings = [], [], []
     for number, (name, mesh, (x, y)) in enumerate(parts, 1):
@@ -171,7 +172,7 @@ def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]]) -> tu
         obj = xml[xml.index("  <object "):xml.index("  </object>\n") + len("  </object>\n")]
         objects.append(obj.replace('<object id="1"', f'<object id="{number}"'))
         items.append(f'  <item objectid="{number}" transform="1 0 0 0 1 0 0 0 1 {x} {y} 0"/>\n')
-        cfg = model_settings_xml(name, OVERRIDES)
+        cfg = model_settings_xml(name, OVERRIDES if overrides is None else overrides)
         block = cfg[cfg.index("  <object "):cfg.index("</config>")]
         settings.append(block.replace('<object id="1">', f'<object id="{number}">').replace('<part id="1"', f'<part id="{number}"'))
     first = model_xml(parts[0][1], "test plate", "")
@@ -179,14 +180,15 @@ def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]]) -> tu
     return model, '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "".join(settings) + "</config>\n"
 
 
-def write_plate(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], profiles: Path, out: Path) -> None:
+def write_plate(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], profiles: Path, out: Path,
+                overrides: dict | None = None) -> None:
     """Save parts, already resting on z=0, as one U1 project."""
-    model, settings = combine(parts)
+    model, settings = combine(parts, overrides)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", RELS)
         z.writestr("3D/3dmodel.model", model)
-        z.writestr("Metadata/project_settings.config", json.dumps(build_project_settings(profiles), indent=4))
+        z.writestr("Metadata/project_settings.config", json.dumps(build_project_settings(profiles, overrides), indent=4))
         z.writestr("Metadata/model_settings.config", settings)
     log.info("wrote %s (%d bytes)", out, out.stat().st_size)
 

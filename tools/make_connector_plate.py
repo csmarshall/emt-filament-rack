@@ -1,0 +1,72 @@
+"""First connector test plate for the Snapmaker U1: one of each printed part, in ASA, M3 set screw holes in.
+
+The connectors are printed as modelled (a socket up where there is one, the rest lying horizontal), the foot plug
+collar down. About 6% of each connector faces down, mostly the tops of the 18 mm horizontal bores, so the plate turns
+tree supports on; set the support filament in the slicer to whatever releases cleanly from ASA.
+
+Usage: uv run python -m tools.make_connector_plate [--profiles DIR] [--out FILE]
+"""
+import argparse
+import logging
+from pathlib import Path
+
+import trimesh
+
+from rack import log as rack_log
+from tools import make_test_print as plate
+
+log = logging.getLogger("connector_plate")
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "models" / "connector_test_plate_U1_ASA.3mf"
+# Bed positions (mm) in three rows, each part with room for its 5 mm brim inside the U1's 270 mm bed.
+LAYOUT = (
+    ("3-way", "models/connectors/emt_3_way_m3.stl", (230.0, 70.0)),
+    ("4-way_tee", "models/connectors/emt_4_way_tee_m3.stl", (145.0, 70.0)),
+    ("5-way", "models/connectors/emt_5_way_m3.stl", (50.0, 70.0)),
+    ("tee", "models/connectors/emt_tee_m3.stl", (50.0, 160.0)),
+    ("elbow", "models/connectors/emt_elbow_m3.stl", (230.0, 160.0)),
+    ("sliding_clamp", "models/connectors/emt_sliding_clamp_m3.stl", (145.0, 160.0)),
+    ("foot_plug", "models/foot_plug.stl", (145.0, 225.0)),
+)
+# The stock Generic ASA settings of the other plates, plus supports for the horizontal bores.
+OVERRIDES = {
+    **plate.OVERRIDES,
+    "enable_support": "1",
+    "support_type": "tree(auto)",
+    "support_threshold_angle": "45",
+    "support_top_z_distance": "0.25",
+}
+
+
+def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
+    """Name, mesh (centred, on z=0) and bed position of each part."""
+    out = []
+    for name, path, position in LAYOUT:
+        mesh = trimesh.load_mesh(ROOT / path)
+        if not mesh.is_watertight:
+            raise ValueError(f"{name} is not watertight")
+        centre = mesh.bounds.mean(axis=0)
+        mesh.apply_translation([-centre[0], -centre[1], -mesh.bounds[0][2]])
+        out.append((name, mesh, position))
+    return out
+
+
+def build(out: Path, profiles: Path = plate.APP_PROFILES) -> None:
+    """Write the plate."""
+    plate.write_plate(plate_parts(), profiles, out, OVERRIDES)
+
+
+def main() -> None:
+    """Command-line entry point."""
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--profiles", type=Path, default=plate.APP_PROFILES, help="Snapmaker profile folder")
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--log-level", help="DEBUG, INFO, ... (default: LOG_LEVEL or INFO)")
+    args = ap.parse_args()
+    rack_log.setup(args.log_level)
+    build(args.out, args.profiles)
+
+
+if __name__ == "__main__":
+    main()
