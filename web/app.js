@@ -139,7 +139,7 @@ function label(text, x, y, z) {
   pen.fillText(text, 128, 32);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
   sprite.position.set(x, y, z);
-  sprite.scale.set(80, 20, 1);
+  sprite.scale.set(125, 31, 1);
   return sprite;
 }
 
@@ -150,15 +150,19 @@ function drawRuler(left, height) {
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(left, 0, tall / 2);
   const ticks = [];
-  const front = (length, z) => ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
-  const side = (length, z) => ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
+  // The design's units go on the left edge, the other scale on the right; the middle edge stays blank.
+  const metric = $("units").value === "cm";
+  const mark = (z, fraction, text, onLeft) => {
+    const length = SIDE * fraction;
+    if (onLeft) ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
+    else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
+    if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
+  };
   for (let i = 0; i * INCH <= tall; i++) {
-    front(SIDE * (i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2), i * INCH);
-    if (i && i % 12 === 0) ruler.add(label(`${i / 12} ft`, left - 45, -SIDE / 2, i * INCH));
+    mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
   }
-  for (let cm = 5; cm * 10 <= tall; cm += 5) { // metric on the far edge of the side face; the middle edge stays blank
-    side(SIDE * (cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2), cm * 10);
-    if (cm % 50 === 0) ruler.add(label(`${cm} cm`, left + SIDE / 2 + 45, SIDE / 2, cm * 10));
+  for (let cm = 5; cm * 10 <= tall; cm += 5) {
+    mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
   }
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
@@ -191,7 +195,8 @@ async function drawRack(reply) {
     rack.add(mesh);
   }
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  drawRuler(box.min.x - 220, box.max.z);
+  drawRuler(box.min.x - 320, box.max.z);
+  ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
   const key = size.toArray().map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
     framed = key;
