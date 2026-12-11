@@ -96,6 +96,20 @@ def _spools(p: Params, diameters: list) -> list[dict]:
             for name, depth in shelves for d in diameters]
 
 
+def _check_headroom(p: Params, diameters: list, unit: str) -> None:
+    """A shelf with another above it needs an opening at least its spool's diameter, or the spool cannot go in."""
+    def say(mm: float) -> str:
+        return f"{mm / 10:.1f} cm" if unit == "cm" else f'{mm / INCH:.2f}"'
+
+    opening = p.cut(p.pitch)  # the post as cut: clear height between the connectors
+    for level in range(1 if p.raised else 0, len(p.frames) - 1):
+        half = p.frames[level].kind == "half"
+        diameter = float(diameters[half])
+        if opening < diameter - 1e-6:
+            raise ValueError(f"level post must be a cut of at least {say(diameter)} to take the {say(diameter)} spool "
+                             f"on a {'half' if half else 'full'} shelf")
+
+
 def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
     """Every spool that can sit on a shelf: across its two rails, side by side between the connectors, clear of the shelf above.
 
@@ -113,7 +127,7 @@ def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
         diameter, width = (small, narrow) if half else (large, wide)
         apart = p.half if half else p.depth
         fit = model.spool_fit(diameter, apart, p.pitch)
-        if fit is None or (level < len(p.frames) - 1 and fit["room"] < 0):
+        if fit is None:
             continue
         for bay, on in enumerate(p.bays_on(level)):
             for i in range(int(p.cut(p.bay_width) // width) if on else 0):
@@ -128,6 +142,7 @@ def build(request: str, parts: str) -> str:
     try:
         data = json.loads(request)
         p = params(data)
+        _check_headroom(p, data.get("spools", [200, 160]), data.get("unit", "in"))
         placed = _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55]))
         reply = {
             "parts": model.part_counts(p),

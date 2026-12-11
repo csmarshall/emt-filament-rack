@@ -35,7 +35,7 @@ The kind at each position follows from the directions it needs: 5-way, 4-way tee
 - A "cut with a tube cutter" checkbox (on: nothing lost per cut), else a per-cut waste box (default 1/8"); the stick figures say which they assume.
 - Sticks to buy and the fraction used; how many 1 kg spools fit the full shelves and 0.5 kg the half shelves (bay cut length over spool width, widths editable, 70 and 55 mm assumed; the raised bottom frame holds none).
 - Cut sheet: lengths and quantities, and a per-stick layout (10 ft sticks, 1/8" kerf).
-- Warnings or refusal for: connector arms colliding (any span under 3.07"), a piece longer than a stick, a full level above a half level, half depth too close to full depth for the clamp to fit.
+- Warnings or refusal for: a shelf under another whose post is shorter than that shelf's spool diameter, connector arms colliding (any span under 3.07"), a piece longer than a stick, a full level above a half level, half depth too close to full depth for the clamp to fit.
 
 ## Goals and non-goals
 Goals: one set of rules (`rack/model.py`) shared by the repo's tools and the page; usable by visiting a URL.
