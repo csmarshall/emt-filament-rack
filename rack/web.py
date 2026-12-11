@@ -274,6 +274,7 @@ def build(request: str, parts: str) -> str:
         _check_headroom(p, data.get("spools", [200, 160]), data.get("unit", "in"))
         table = json.loads(parts)
         meshes = _meshes(p, table)
+        spare = (len(model.pack(p)) - model.sticks_used(p)) * p.stick  # mm of stock bought and not used
         placed = _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55]))
         reply = {
             "parts": model.part_counts(p),
@@ -283,6 +284,7 @@ def build(request: str, parts: str) -> str:
             "waste_note": report.waste_note(p, data.get("unit", "in")),
             "sticks_used": model.sticks_used(p),
             "stick_in": round(p.stick / INCH, 3),
+            "spare": {"text": report.spare_text(spare, data.get("unit", "in")), "percent": report.spare_percent(spare, p.stick)},
             "capacity": {shelf: sum(s["shelf"] == shelf for s in placed) for shelf in ("full", "half")},
             "meshes": meshes,
             "footprint": _footprint(meshes, table),

@@ -150,3 +150,13 @@ def test_half_levels_take_their_own_post() -> None:
     # between half levels only the small spool has to fit (6.30")
     only_halves = [FULL, FULL, {"kind": "half"}, {"kind": "half"}]
     assert "error" not in json.loads(web.build(request(levels=only_halves, half_level_height=7.9), PARTS))
+
+
+def test_the_spare_is_reported_as_a_length_and_a_percentage() -> None:
+    reply = json.loads(web.build(request(), PARTS))
+    spare = reply["spare"]
+    stick = reply["stick_in"]
+    assert spare["percent"] == round((len(reply["sticks"]) - reply["sticks_used"]) * 100)
+    assert spare["text"].endswith(" in") and " ft " in spare["text"]
+    assert json.loads(web.build(request(unit="cm"), PARTS))["spare"]["text"].endswith(" cm")
+    assert stick == 120
