@@ -73,7 +73,7 @@ def test_every_input_on_the_page_is_in_the_link() -> None:
     page = (ROOT / "web" / "index.html").read_text()
     ids = set(re.findall(r'<(?:input|select)[^>]* id="([a-z_]+)"', page)) - {"share"}  # the link itself is not a setting
     carried = {"units": "unit", "long": "long", "level_height": "level_height", "depth": "depth", "half_depth": "half_depth",
-               "half_level_height": "half_level_height", "tube_cutter": "tube_cutter", "kerf": "kerf", "bays": "bays", "raised": "raised", "stick": "stick",
+               "half_level_height": "half_level_height", "emt_weight": "emt_kg_per_m", "fill": "fill_percent", "tube_cutter": "tube_cutter", "kerf": "kerf", "bays": "bays", "raised": "raised", "stick": "stick",
                "big": "spools", "little": "spools", "bigw": "spool_widths", "littlew": "spool_widths"}
     assert ids == set(carried), ids ^ set(carried)
     assert set(carried.values()) | {"levels"} == set(DEFAULT)

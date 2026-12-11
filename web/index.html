@@ -14,8 +14,8 @@
   <label>units <select id="units"><option value="in">imperial / US (inches)</option><option value="cm">metric (cm)</option></select></label>
   <h2>Cut lengths of conduit (<span class="u">in</span>)</h2>
   <label>long: bay rail and raised leg <input id="long" type="number" step="0.01"><span></span></label>
-  <label id="full_post_row">level post (<button type="button" class="link" id="split_post">full and half</button>) <input id="level_height" type="number" step="0.01"><span></span></label>
-  <label id="half_post_row" hidden>level post (<button type="button" class="link" id="join_post">half</button>) <input id="half_level_height" type="number" step="0.01"><span></span></label>
+  <label id="full_post_row"><span>level post (<button type="button" class="link" id="split_post">full and half</button>)</span> <input id="level_height" type="number" step="0.01"><span></span></label>
+  <label id="half_post_row" hidden><span>level post (<button type="button" class="link" id="join_post">half</button>)</span> <input id="half_level_height" type="number" step="0.01"><span></span></label>
   <label>medium: depth rail <input id="depth" type="number" step="0.01"><span></span></label>
   <label>small: half depth rail <input id="half_depth" type="number" step="0.01"><span></span></label>
   <label>cut with a tube cutter <input id="tube_cutter" type="checkbox" checked></label>
@@ -29,7 +29,9 @@
   <h3>1 kg spool (full shelves)</h3><label>diameter <input id="big" type="number" step="any" value="7.87"></label><label>width <input id="bigw" type="number" step="any" value="2.76"></label>
 <h3>0.5 kg spool (half shelves)</h3><label>diameter <input id="little" type="number" step="any" value="6.30"></label><label>width <input id="littlew" type="number" step="any" value="2.17"></label>
   <h2>Constants</h2>
-  <label>EMT stock length (<span class="u">in</span>) <input id="stick" type="number" step="any" value="120"></label>
+  <label><span>EMT stock length (<span class="u">in</span>)</span> <input id="stick" type="number" step="any" value="120"></label>
+  <label>EMT weight (kg per metre) <input id="emt_weight" type="number" step="0.01" value="0.43"></label>
+  <label>Printed parts solid (%) <input id="fill" type="number" step="1" value="80"></label>
 </form>
 <section>
   <p id="error" role="alert"></p>
@@ -37,6 +39,8 @@
   <p id="summary"></p>
   <div class="tables"><table id="parts"></table><table id="cuts"></table></div>
   <p id="capacity"></p>
+  <h2>Total footprint</h2>
+  <p id="footprint"></p>
   <button type="button" id="download">Download cut sheet</button>
   <details><summary>Cuts per stick</summary><ol id="sticks"></ol></details>
   <div id="view"></div>

@@ -6,6 +6,8 @@ import json
 import logging
 from pathlib import Path
 
+import trimesh
+
 from rack import connectors, model
 from rack import log as rack_log
 
@@ -23,6 +25,10 @@ def table() -> str:
         name = f"emt_{kind.replace(' ', '_').replace('-', '_')}_m3.stl"
         out[kind] = {"stl": f"models/connectors/{name}", **part}
     out["foot plug"] = {"stl": "models/foot_plug.stl"}
+    for part in out.values():  # size and material of each part, for the footprint and the weight
+        mesh = trimesh.load_mesh(ROOT / part["stl"])
+        part["bounds"] = [[round(float(v), 3) for v in row] for row in mesh.bounds]
+        part["volume_cm3"] = round(float(mesh.volume) / 1000, 3)
     return json.dumps(out, indent=1) + "\n"
 
 
