@@ -6,15 +6,15 @@ Enter a few lengths, then lay out levels and bays, and get a drawing of the whol
 ## Inputs
 | Input | Meaning | Default |
 |---|---|---|
-| long | width of each bay, and the post length under the first shelf when raised | 18" |
-| level height | spacing between levels, full and half alike | 12" |
-| medium | depth of a full level | 7.02" (6" cut) |
-| small | depth of a half level, for small specialty spools | 3.51" |
+| long | width of each bay, and the post length under the first shelf when raised | 16.98" cut |
+| level height | spacing between levels, full and half alike | 10.98" cut |
+| medium | depth of a full level | 6" cut |
+| small | depth of a half level, for small specialty spools | 2.49" cut |
 | bays | columns side by side | 2 |
 | levels | a list, bottom up, each full or half. Bays can be switched off on half levels, and on the top level whether full or half; every other full level runs every bay | 4 full |
 | raised | bottom frame, then `long` posts up to the first level. Off: the first level is the bottom frame, on the feet | on |
 
-All lengths are centre to centre, as `rack.model.Params` has them; the page shows the resulting cut length beside each. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner; bay switches exist on half levels and on the top level. Removing bays lower down would add another cut length and cost rigidity, for little use.
+The numbers typed are **cut lengths** (the conduit as sawn); the page shows centre to centre (cut + 26 mm) beside each. `rack.model.Params` stays centre to centre; the page's entry point converts. For bays and levels the cut length is that of the width rail and post. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner; bay switches exist on half levels and on the top level. Removing bays lower down would add another cut length and cost rigidity, for little use.
 
 ## Half levels
 - Full height, half depth, always above the full levels, against the back.
