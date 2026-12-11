@@ -240,7 +240,11 @@ function update() {
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
   sheet = reply.sheet_md;
-  $("summary").textContent = `Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `;
+  // Under a quarter of a stick left over means little margin for a miscut.
+  const left = reply.sticks.length - reply.sticks_used;
+  const spare = el(left < 0.25 ? "b" : "span", `${left.toFixed(2)} of a stick spare`, { className: left < 0.25 ? "short" : "" });
+  $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
+    spare, `), ${reply.waste_note}.`);
   const { full, half } = reply.capacity;
   $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
     + (levels.some((l) => l.kind === "half") ? `, ${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.` : ".");
