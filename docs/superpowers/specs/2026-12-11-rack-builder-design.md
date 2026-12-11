@@ -11,10 +11,10 @@ Enter a few lengths, then lay out levels and bays, and get a drawing of the whol
 | medium | depth of a full level | 7.02" (6" cut) |
 | small | depth of a half level, for small specialty spools | 3.51" |
 | bays | columns side by side | 2 |
-| levels | a list, bottom up, each full or half, with each bay switched on or off | 4 full, all bays on |
+| levels | a list, bottom up, each full or half. Full levels always run every bay; only half levels can have bays switched off | 4 full |
 | raised | bottom frame, then `long` posts up to the first level. Off: the first level is the bottom frame, on the feet | on |
 
-All lengths are centre to centre, as `rack.model.Params` has them; the page shows the resulting cut length beside each. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner: a grid of levels by bays.
+All lengths are centre to centre, as `rack.model.Params` has them; the page shows the resulting cut length beside each. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner; bay switches exist only on half levels. Removing bays lower down would add another cut length and cost rigidity, for little use.
 
 ## Half levels
 - Full height, half depth, always above the full levels, against the back.
@@ -23,7 +23,7 @@ All lengths are centre to centre, as `rack.model.Params` has them; the page show
 - Sliding clamp: 18.5 bore over the depth rail, one 18.2 socket upward, 2.6 mm M3 set screw holes in both. Made from the author's through tee, whose socket sits the same 13 mm from the bore axis as a connector's, so post cut lengths do not change.
 
 ## Connectors
-The kind at each position follows from the directions it needs: 5-way, 4-way tee, 3-way, and with bays switched off, tee or elbow. All are modified like today's three (18.2 bores, M3 holes). Posts run from the feet up to the highest level that uses them.
+The kind at each position follows from the directions it needs: 5-way, 4-way tee, 3-way, and with bays switched off on half levels, tee or elbow. All are modified like today's three (18.2 bores, M3 holes). Posts run from the feet up to the highest level that uses them.
 
 ## Outputs
 - 3D drawing of the assembled rack, from the real connector meshes, that can be rotated.
