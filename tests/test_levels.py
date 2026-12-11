@@ -19,6 +19,7 @@ def test_two_half_levels() -> None:
 @pytest.mark.parametrize("bad", [
     {"levels": (H, F)}, {"levels": (Level(bays=(True, False)), F)}, {"levels": (F, Level(bays=(False, False)))},
     {"levels": (F, Level(bays=(True,)))}, {"levels": (F, H), "half_depth": 70.0}, {"levels": (F, H), "half_depth": 140.0},
+    {"levels": (F, H), "half_depth": 110.0},  # the 78 mm clamp would hit the front connector
     {"bay_width": float("nan")}, {"depth": -1.0}, {"raised": False, "levels": ()}, {"raised": False, "levels": (H,)}])
 def test_refused(bad: dict) -> None:
     with pytest.raises(ValueError):

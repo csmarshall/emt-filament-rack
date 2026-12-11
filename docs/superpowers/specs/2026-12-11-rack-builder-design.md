@@ -16,17 +16,21 @@ Enter a few lengths, then lay out levels and bays, and get a drawing of the whol
 
 The numbers typed are **cut lengths** (the conduit as sawn); the page shows centre to centre (cut + 26 mm) beside each. `rack.model.Params` stays centre to centre; the page's entry point converts. For bays and levels the cut length is that of the width rail and post. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner; bay switches exist on half levels and on the top level. Removing bays lower down would add another cut length and cost rigidity, for little use.
 
+## Adding a bay
+A new bay takes the pattern of levels (its height) that most existing bays have, a tie going to the rightmost, and is inserted just right of the last bay with that pattern.
+
 ## Half levels
 - Full height, half depth, always above the full levels, against the back.
 - The back posts carry straight on up. The front posts stand on a **sliding clamp** on each depth rail of the top full level, `small` forward of the back; the depth rail stays one piece.
 - Above the first half level, half levels use the ordinary connectors, with width rails and depth rails like any level.
-- Sliding clamp: 18.5 bore over the depth rail, one 18.2 socket upward, 2.6 mm M3 set screw holes in both. Made from the author's through tee, whose socket sits the same 13 mm from the bore axis as a connector's, so post cut lengths do not change.
+- Sliding clamp: 18.5 bore over the depth rail, one 18.2 socket upward, 2.6 mm M3 set screw holes in both. Made from the author's through tee at its full 78 mm length, so `small` must leave 78 mm of depth at both ends; whose socket sits the same 13 mm from the bore axis as a connector's, so post cut lengths do not change.
 
 ## Connectors
 The kind at each position follows from the directions it needs: 5-way, 4-way tee, 3-way, and with bays switched off, tee or elbow. All are modified like today's three (18.2 bores, M3 holes). Posts run from the feet up to the highest level that uses them.
 
 ## Outputs
 - 3D drawing of the assembled rack, from the real connector meshes, that can be rotated.
+- Side view, to scale, of a 1 kg and a 0.5 kg spool resting on a full and on a half shelf, with the room left under the shelf above. Spool diameters are editable (200 and 160 mm, assumed).
 - Print list: each part, quantity and STL download.
 - Cut sheet: lengths and quantities, and a per-stick layout (10 ft sticks, 1/8" kerf).
 - Warnings or refusal for: connector arms colliding (any span under 3.07"), a piece longer than a stick, a full level above a half level, half depth too close to full depth for the clamp to fit.

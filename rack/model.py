@@ -72,10 +72,9 @@ class Params:
                 raise ValueError(f"each level needs {self.bays} bay switches with at least one on")
             if level.kind == "full" and index < len(self.levels) - 1 and not all(level.bays):
                 raise ValueError("only half levels and the top level can have bays switched off")
-        if "half" in kinds:
-            front = self.depth - self.half  # the clamp is a cube wide and sits clear of the front connector
-            if not (self.half >= 2 * arm and front >= arm + self.cube / 2):
-                raise ValueError(f"half_depth must be {2 * arm:g} to {self.depth - arm - self.cube / 2:g} mm")
+        # the sliding clamp reaches as far along its rail as a connector arm, both ways
+        if "half" in kinds and not 2 * arm <= self.half <= self.depth - 2 * arm:
+            raise ValueError(f"half_depth must be {2 * arm:g} to {self.depth - 2 * arm:g} mm")
 
     @property
     def half(self) -> float:
