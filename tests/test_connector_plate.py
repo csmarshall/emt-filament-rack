@@ -65,3 +65,16 @@ def test_the_3mf_holds_the_parts_and_the_support_settings(tmp_path: Path) -> Non
     plug = objects[objects.index('value="foot_plug"'):]
     assert 'key="enable_support" value="0"' in plug.split("</object>")[0]  # nothing to hold up inside the plug's cavity
     assert project["enable_support"] == "1" and project["filament_settings_id"][0].startswith("Generic ASA")
+
+
+def test_connectors_can_be_printed_with_fewer_walls_and_the_plug_keeps_six(tmp_path: Path) -> None:
+    out = tmp_path / "plate.3mf"
+    plate.build(out, connector_walls=4)
+    with zipfile.ZipFile(out) as z:
+        objects = z.read("Metadata/model_settings.config").decode()
+    walls = {}
+    for block in objects.split("<object ")[1:]:
+        name, loops = re.search(r'key="name" value="([^"]+)"', block), re.search(r'key="wall_loops" value="(\d+)"', block)
+        assert name and loops
+        walls[name.group(1)] = loops.group(1)
+    assert walls["foot_plug"] == "6" and {v for k, v in walls.items() if k != "foot_plug"} == {"4"}

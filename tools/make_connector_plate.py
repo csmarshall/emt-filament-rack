@@ -57,9 +57,13 @@ def plate_parts() -> list[tuple[str, trimesh.Trimesh, tuple[float, float]]]:
     return out
 
 
-def build(out: Path, profiles: Path = plate.APP_PROFILES) -> None:
-    """Write the plate."""
-    plate.write_plate(plate_parts(), profiles, out, OVERRIDES, PER_PART)
+def build(out: Path, profiles: Path = plate.APP_PROFILES, connector_walls: int | None = None) -> None:
+    """Write the plate. `connector_walls` sets the wall loops of the connectors; the plug keeps its six (its insert wall is 2.6 mm)."""
+    per_part = dict(PER_PART)
+    if connector_walls is not None:
+        walls = {name: {**per_part.get(name, {}), "wall_loops": str(connector_walls)} for name, _, _ in LAYOUT if name != "foot_plug"}
+        per_part = {**walls, "foot_plug": {**per_part["foot_plug"], "wall_loops": OVERRIDES["wall_loops"]}}
+    plate.write_plate(plate_parts(), profiles, out, OVERRIDES, per_part)
 
 
 def main() -> None:
@@ -67,10 +71,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--profiles", type=Path, default=plate.APP_PROFILES, help="Snapmaker profile folder")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--connector-walls", type=int, help="wall loops for the connectors (default: the plate's six)")
     ap.add_argument("--log-level", help="DEBUG, INFO, ... (default: LOG_LEVEL or INFO)")
     args = ap.parse_args()
     rack_log.setup(args.log_level)
-    build(args.out, args.profiles)
+    build(args.out, args.profiles, args.connector_walls)
 
 
 if __name__ == "__main__":
