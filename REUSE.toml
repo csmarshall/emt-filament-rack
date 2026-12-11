@@ -23,9 +23,9 @@ path = "models/test_print_U1_ASA.3mf"
 SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
 SPDX-License-Identifier = "CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0"
 
-# The test socket and bore coupon are matttheamateur's test cap, modified.
+# The connectors, test socket and bore coupon are matttheamateur's test cap, modified.
 [[annotations]]
-path = ["models/test_socket_m3.stl", "models/bore_coupon_U1_ASA.3mf"]
+path = ["models/test_socket_m3.stl", "models/bore_coupon_U1_ASA.3mf", "models/connectors/**"]
 SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
