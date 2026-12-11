@@ -179,6 +179,19 @@ def combine(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]]) -> tu
     return model, '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "".join(settings) + "</config>\n"
 
 
+def write_plate(parts: list[tuple[str, trimesh.Trimesh, tuple[float, float]]], profiles: Path, out: Path) -> None:
+    """Save parts, already resting on z=0, as one U1 project."""
+    model, settings = combine(parts)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CONTENT_TYPES)
+        z.writestr("_rels/.rels", RELS)
+        z.writestr("3D/3dmodel.model", model)
+        z.writestr("Metadata/project_settings.config", json.dumps(build_project_settings(profiles), indent=4))
+        z.writestr("Metadata/model_settings.config", settings)
+    log.info("wrote %s (%d bytes)", out, out.stat().st_size)
+
+
+
 def main() -> None:
     """Command-line entry point."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -187,15 +200,7 @@ def main() -> None:
     ap.add_argument("--log-level", help="DEBUG, INFO, ... (default: LOG_LEVEL or INFO)")
     args = ap.parse_args()
     rack_log.setup(args.log_level)
-    model, settings = combine(plate_parts())
-    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", CONTENT_TYPES)
-        z.writestr("_rels/.rels", RELS)
-        z.writestr("3D/3dmodel.model", model)
-        z.writestr("Metadata/project_settings.config", json.dumps(build_project_settings(args.profiles), indent=4))
-        z.writestr("Metadata/model_settings.config", settings)
-    log.info("wrote %s (%d bytes)", args.out, args.out.stat().st_size)
-
+    write_plate(plate_parts(), args.profiles, args.out)
 
 if __name__ == "__main__":
     main()
