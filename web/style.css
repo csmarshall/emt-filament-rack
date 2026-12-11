@@ -16,7 +16,6 @@ label[hidden] { display: none; }
 .short { color: #c0182b; }
 h3 { font-size: 13px; margin: 8px 0 2px; }
 .share { margin: 6px 0; }
-#copied { color: #2a7a3b; font-size: 12px; }
 button.link { all: unset; color: #1a56c4; text-decoration: underline; cursor: pointer; }
 .swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid #0003; border-radius: 3px; vertical-align: middle; }
 #error { color: #c0182b; font-weight: 600; }

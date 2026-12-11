@@ -389,13 +389,15 @@ async function start() {
   $("join_post").onclick = posts.toggle;
   $("share").onclick = async (event) => { // copies the link instead of following it
     event.preventDefault();
+    let text;
     try {
       await navigator.clipboard.writeText($("share").href);
-      $("copied").textContent = "Copied";
+      text = "✓ Copied";
     } catch {
-      $("copied").textContent = "Could not copy: right-click the link and copy its address";
+      text = "Could not copy: right-click and copy the link address";
     }
-    setTimeout(() => { $("copied").textContent = ""; }, 2000);
+    $("share").textContent = text;
+    setTimeout(() => { $("share").textContent = "Copy link to this rack"; }, 2000);
   };
   $("add_full").onclick = () => {
     const firstHalf = levels.findIndex((l) => l.kind === "half");
