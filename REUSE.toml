@@ -1,0 +1,35 @@
+# Which licence covers which file, as LICENSE.md explains in words. When several annotations match a file, the last one wins.
+version = 1
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 Charles Marshall"
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0"
+
+[[annotations]]
+path = ["tools/**", "web/**", ".github/**", "**/*.py", "pyproject.toml", ".gitignore", "REUSE.toml"]
+SPDX-FileCopyrightText = "2026 Charles Marshall"
+SPDX-License-Identifier = "MIT"
+
+# The renders contain matttheamateur's connector meshes, so they carry that licence.
+[[annotations]]
+path = "docs/images/**"
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The test plate holds our parts beside matttheamateur's test socket.
+[[annotations]]
+path = "models/test_print_U1_ASA.3mf"
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0"
+
+# The connectors, test socket and bore coupon are matttheamateur's test cap, modified.
+[[annotations]]
+path = ["models/test_socket_m3.stl", "models/bore_coupon_U1_ASA.3mf", "models/connectors/**"]
+SPDX-FileCopyrightText = ["2026 Charles Marshall", "matttheamateur"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = "third_party/matttheamateur-emt-connectors/**"
+SPDX-FileCopyrightText = "matttheamateur"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

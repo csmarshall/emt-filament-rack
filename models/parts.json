@@ -1,0 +1,160 @@
+{
+ "tee": {
+  "stl": "models/connectors/emt_tee_m3.stl",
+  "sockets": [
+   [
+    -1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ]
+  ],
+  "centre": [
+   13.0,
+   13.0,
+   13.0004
+  ]
+ },
+ "elbow": {
+  "stl": "models/connectors/emt_elbow_m3.stl",
+  "sockets": [
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ]
+  ],
+  "centre": [
+   13.0,
+   13.0,
+   13.0002
+  ]
+ },
+ "3-way": {
+  "stl": "models/connectors/emt_3_way_m3.stl",
+  "sockets": [
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ]
+  ],
+  "centre": [
+   13.0003,
+   13.0003,
+   13.0003
+  ]
+ },
+ "4-way tee": {
+  "stl": "models/connectors/emt_4_way_tee_m3.stl",
+  "sockets": [
+   [
+    -1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ]
+  ],
+  "centre": [
+   13.15,
+   13.0003,
+   13.0003
+  ]
+ },
+ "5-way": {
+  "stl": "models/connectors/emt_5_way_m3.stl",
+  "sockets": [
+   [
+    -1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    -1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ]
+  ],
+  "centre": [
+   13.05,
+   13.0498,
+   13.0005
+  ]
+ },
+ "sliding clamp": {
+  "stl": "models/connectors/emt_sliding_clamp_m3.stl",
+  "sockets": [
+   [
+    0,
+    1,
+    0
+   ]
+  ],
+  "centre": [
+   13.0,
+   13.0,
+   13.0
+  ],
+  "axis": [
+   1,
+   0,
+   0
+  ]
+ },
+ "foot plug": {
+  "stl": "models/foot_plug.stl"
+ }
+}

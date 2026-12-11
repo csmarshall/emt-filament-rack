@@ -1,0 +1,174 @@
+"""The page's entry point: JSON in, JSON out. Standard library only."""
+import json
+import logging
+
+from rack import model, place, report
+from rack.model import INCH, Level, Params
+
+log = logging.getLogger(__name__)
+
+MAX_BAYS, MAX_LEVELS = 12, 20  # beyond this the page would stall, and no such rack is sensible
+MIN_SPOOL_WIDTH = 10.0  # mm; narrower is a typing mistake, and thousands of them would stall the page
+NAMES = {"long": "long", "level_height": "level post", "depth": "medium (depth rail)", "half_depth": "small (half depth rail)"}
+
+
+def _number(request: dict, name: str) -> float:
+    value = request[name]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a number")
+    return float(value)
+
+
+def _levels(items: list) -> tuple[Level, ...]:
+    if len(items) > MAX_LEVELS:
+        raise ValueError(f"at most {MAX_LEVELS} levels")
+    return tuple(Level(item["kind"], None if item.get("bays") is None else tuple(bool(b) for b in item["bays"])) for item in items)
+
+
+def _check_lengths(request: dict, stick: float, halves: bool) -> None:
+    """Refuse impossible lengths in the words and units of the page, before `Params` would in its own."""
+    def say(mm: float) -> str:
+        return f"{mm / 10:.1f} cm" if request.get("unit") == "cm" else f'{mm / INCH:.2f}"'
+
+    cube = Params.cube
+    arm = cube / 2 + Params.socket_depth
+    shortest = 2 * arm - cube  # closer than this and two connectors collide
+    cuts = {name: _number(request, name) * INCH for name in NAMES if name != "half_depth" or halves}
+    for name, cut in cuts.items():
+        if cut > stick:
+            raise ValueError(f"{NAMES[name]} is longer than the stock length of {say(stick)}")
+        if name != "half_depth" and not cut >= shortest - 1e-6:
+            raise ValueError(f"{NAMES[name]} must be a cut of at least {say(shortest)}")
+    if halves:  # the sliding clamp reaches as far along its rail as a connector arm, both ways
+        longest = cuts["depth"] - 2 * arm
+        if longest < shortest - 1e-6:
+            raise ValueError(f"{NAMES['depth']} must be a cut of at least {say(shortest + 2 * arm)} to carry half levels")
+        if not shortest - 1e-6 <= cuts["half_depth"] <= longest + 1e-6:
+            raise ValueError(f"{NAMES['half_depth']} must be a cut of {say(shortest)} to {say(longest)}")
+
+
+def params(request: dict) -> Params:
+    """Design inputs from the page's request, whose lengths are cut lengths in inches."""
+    cube = Params.cube
+
+    def span(name: str) -> float:
+        return round(_number(request, name) * INCH + cube, 6)  # rounded so equal pieces group together
+
+    bays = _number(request, "bays")
+    if not (bays.is_integer() and 1 <= bays <= MAX_BAYS):
+        raise ValueError(f"bays must be a whole number from 1 to {MAX_BAYS}")
+    levels = _levels(request["levels"])
+    half = span("half_depth") if any(level.kind == "half" for level in levels) else None
+    kerf = 0.0 if request.get("tube_cutter", True) else _number(request, "kerf") * INCH
+    stick = _number(request, "stick") * INCH if "stick" in request else Params.stick
+    _check_lengths(request, stick, half is not None)
+    return Params(kerf=kerf, bays=int(bays), levels=levels, stick=stick, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
+                  depth=span("depth"), half_depth=half, raised=bool(request["raised"]))
+
+
+def _meshes(p: Params, parts: dict) -> list[dict]:
+    needed = model.socket_directions(p)
+    out = []
+    for node in model.nodes(p):
+        kind = model.connector_kind(p, node)
+        axis = (0, 1, 0) if kind == model.CLAMP else None  # the clamp slides along a depth rail
+        out.append({"kind": kind, "matrix": place.matrix(parts[kind], needed[node], p.position(node), axis)})
+        if node[2] == 0 and node[1] != 2:
+            x, y, _ = p.position(node)
+            out.append({"kind": "foot plug", "matrix": [[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, 0], [0, 0, 0, 1]]})
+    return out
+
+
+def _pipes(p: Params) -> list[dict]:
+    """The cut piece of each pipe, ending at the socket floors."""
+    out = []
+    for pipe in model.pipes(p):
+        a, b = p.position(pipe.start), p.position(pipe.end)
+        length = sum((y - x) ** 2 for x, y in zip(a, b, strict=True)) ** 0.5
+        step = [(y - x) / length * p.cube / 2 for x, y in zip(a, b, strict=True)]
+        out.append({"from": [x + s for x, s in zip(a, step, strict=True)], "to": [y - s for y, s in zip(b, step, strict=True)]})
+    return out
+
+
+def _spools(p: Params, diameters: list) -> list[dict]:
+    shelves = [("full", p.depth)] + ([("half", p.half)] if any(level.kind == "half" for level in p.levels) else [])
+    return [{"shelf": name, "diameter": d, "rail_spacing": depth, "pitch": p.pitch, "fit": model.spool_fit(float(d), depth, p.pitch)}
+            for name, depth in shelves for d in diameters]
+
+
+def _check_headroom(p: Params, diameters: list, unit: str) -> None:
+    """A shelf with another above it needs an opening at least its spool's diameter, or the spool cannot go in."""
+    def say(mm: float) -> str:
+        return f"{mm / 10:.1f} cm" if unit == "cm" else f'{mm / INCH:.2f}"'
+
+    opening = p.cut(p.pitch)  # the post as cut: clear height between the connectors
+    for level in range(1 if p.raised else 0, len(p.frames) - 1):
+        half = p.frames[level].kind == "half"
+        diameter = float(diameters[half])
+        if opening < diameter - 1e-6:
+            raise ValueError(f"level post must be a cut of at least {say(diameter)} to take the {say(diameter)} spool "
+                             f"on a {'half' if half else 'full'} shelf")
+
+
+def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
+    """Every spool that can sit on a shelf: across its two rails, side by side between the connectors, clear of the shelf above.
+
+    `diameters` and `widths` are (large for full shelves, small for half shelves), in mm.
+    """
+    large, small = (float(d) for d in diameters)
+    wide, narrow = (float(w) for w in widths)
+    if not (large > 0 and small > 0):
+        raise ValueError("spool diameters must be above zero")
+    if not (wide >= MIN_SPOOL_WIDTH and narrow >= MIN_SPOOL_WIDTH):
+        raise ValueError(f"spool widths must be at least {MIN_SPOOL_WIDTH:g} mm")
+    out = []
+    for level in range(1 if p.raised else 0, len(p.frames)):  # the raised bottom frame holds none
+        half = p.frames[level].kind == "half"
+        diameter, width = (small, narrow) if half else (large, wide)
+        apart = p.half if half else p.depth
+        fit = model.spool_fit(diameter, apart, p.pitch)
+        if fit is None:
+            continue
+        for bay, on in enumerate(p.bays_on(level)):
+            for i in range(int(p.cut(p.bay_width) // width) if on else 0):
+                x = bay * p.bay_width + p.cube / 2 + (i + 0.5) * width
+                out.append({"shelf": "half" if half else "full", "diameter": diameter, "width": width,
+                            "centre": [x, p.depth - apart / 2, p.level_z(level) + fit["above_rail_centres"]]})
+    return out
+
+
+def build(request: str, parts: str) -> str:
+    """Everything the page shows for one request, or {"error": message}."""
+    try:
+        data = json.loads(request)
+        p = params(data)
+        _check_headroom(p, data.get("spools", [200, 160]), data.get("unit", "in"))
+        placed = _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55]))
+        reply = {
+            "parts": model.part_counts(p),
+            "cuts": [{"cut_in": r.cut / INCH, "cut_mm": r.cut, "qty": r.qty, "uses": list(r.uses)} for r in model.cut_list(p)],
+            "sticks": [[length / INCH for length in stick] for stick in model.pack(p)],
+            "sheet_md": report.sheet(p),
+            "waste_note": report.waste_note(p),
+            "sticks_used": model.sticks_used(p),
+            "stick_in": round(p.stick / INCH, 3),
+            "capacity": {shelf: sum(s["shelf"] == shelf for s in placed) for shelf in ("full", "half")},
+            "meshes": _meshes(p, json.loads(parts)),
+            "pipes": _pipes(p),
+            "spools": _spools(p, data.get("spools", [200, 160])),
+            "placed_spools": placed,
+        }
+    except KeyError as e:
+        return json.dumps({"error": f"missing input {e}"})
+    except (ValueError, TypeError, AttributeError) as e:
+        log.info("refused request: %s", e)
+        return json.dumps({"error": str(e)})
+    return json.dumps(reply)
+
+
+def add_bay(request: str) -> str:
+    """The levels after adding one bay: {"bays", "levels"} in, the same out."""
+    data = json.loads(request)
+    levels = model.add_bay(_levels(data["levels"]), int(data["bays"]))
+    return json.dumps({"bays": int(data["bays"]) + 1,
+                       "levels": [{"kind": lv.kind, "bays": None if lv.bays is None else list(lv.bays)} for lv in levels]})
