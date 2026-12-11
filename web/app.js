@@ -28,16 +28,25 @@ const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches, id = "") => (inches * perInch()).toFixed(id === "kerf" ? 3 : 2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
 // "level post (full and half)": one field for both, or a separate row for half levels (identical to start with).
+const SPLIT_TIP = "Click to give full and half levels separate post heights";
+const JOIN_TIP = "Click to use one post height for full and half levels (keeps the longer of the two)";
 const posts = {
   split: () => !$("half_post_row").hidden,
   show(split) {
     $("half_post_row").hidden = !split;
     $("split_post").textContent = split ? "full" : "full and half";
+    $("split_post").title = split ? JOIN_TIP : SPLIT_TIP;
+    $("join_post").title = JOIN_TIP;
   },
   toggle() {
     const split = !posts.split();
-    if (split) setInches("half_level_height", inches("level_height"));
-    else $("half_level_height").dataset.in = "";
+    if (split) {
+      setInches("half_level_height", inches("level_height"));
+    } else {
+      const longer = Math.max(inches("level_height") ?? 0, inches("half_level_height") ?? 0);
+      if (longer > 0) setInches("level_height", longer);
+      $("half_level_height").dataset.in = "";
+    }
     posts.show(split);
     update();
   },
@@ -357,6 +366,7 @@ async function start() {
   });
   $("bays").addEventListener("change", changeBays);
   $("inputs").addEventListener("submit", (event) => event.preventDefault());
+  posts.show(posts.split());
   $("split_post").onclick = posts.toggle;
   $("join_post").onclick = posts.toggle;
   $("copy").onclick = async () => {
