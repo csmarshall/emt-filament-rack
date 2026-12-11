@@ -50,7 +50,7 @@ The connectors' author printed in PETG, 0.28 mm layers, 4 walls, 15% infill, and
 
 ## Rack builder
 
-Enter your own lengths and shelf layout and get a drawing, a print list and a cut sheet. Run it locally with `uv run python -m tools.build_site && python3 -m http.server -d site`. It is set up to publish to GitHub Pages from `main`.
+Enter your own lengths and shelf layout and get a drawing, a print list and a cut sheet. Run it locally with `uv run python -m tools.build_site && python3 -m http.server -d site`. It is live at https://csmarshall.github.io/emt-filament-rack/. Every setting is kept in the link (the part after `#`), so copying the address bar, or the link box on the page, returns you to the same rack.
 
 ## Rebuilding
 
