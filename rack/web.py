@@ -36,7 +36,7 @@ def params(request: dict) -> Params:
     levels = _levels(request["levels"])
     half = span("half_depth") if any(level.kind == "half" for level in levels) else None
     kerf = 0.0 if request.get("tube_cutter", True) else _number(request, "kerf") * INCH
-    return Params(kerf=kerf, bays=int(bays), levels=levels, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
+    return Params(kerf=kerf, bays=int(bays), levels=levels, stick=_number(request, "stick") * INCH if "stick" in request else Params.stick, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
                   depth=span("depth"), half_depth=half, raised=bool(request["raised"]))
 
 
@@ -78,6 +78,24 @@ def _capacity(p: Params, widths: list) -> dict[str, int]:
     return {"full": model.spool_capacity(p, large)["full"], "half": model.spool_capacity(p, small)["half"]}
 
 
+def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
+    """Every spool to draw: lying across a shelf's two rails, side by side between the connectors."""
+    out = []
+    for level in range(1 if p.raised else 0, len(p.frames)):  # the raised bottom frame holds none
+        half = p.frames[level].kind == "half"
+        diameter, width = float(diameters[half]), float(widths[half])
+        apart = p.half if half else p.depth
+        fit = model.spool_fit(diameter, apart, p.pitch)
+        if fit is None:
+            continue
+        for bay, on in enumerate(p.bays_on(level)):
+            for i in range(int(p.cut(p.bay_width) // width) if on else 0):
+                x = bay * p.bay_width + p.cube / 2 + (i + 0.5) * width
+                out.append({"shelf": "half" if half else "full", "diameter": diameter, "width": width,
+                            "centre": [x, p.depth - apart / 2, p.level_z(level) + fit["above_rail_centres"]]})
+    return out
+
+
 def build(request: str, parts: str) -> str:
     """Everything the page shows for one request, or {"error": message}."""
     try:
@@ -90,10 +108,12 @@ def build(request: str, parts: str) -> str:
             "sheet_md": report.sheet(p),
             "waste_note": report.waste_note(p),
             "sticks_used": model.sticks_used(p),
+            "stick_in": round(p.stick / INCH, 3),
             "capacity": _capacity(p, data.get("spool_widths", [70, 55])),
             "meshes": _meshes(p, json.loads(parts)),
             "pipes": _pipes(p),
             "spools": _spools(p, data.get("spools", [200, 160])),
+            "placed_spools": _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55])),
         }
     except KeyError as e:
         return json.dumps({"error": f"missing input {e}"})

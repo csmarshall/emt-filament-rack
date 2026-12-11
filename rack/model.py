@@ -45,7 +45,7 @@ class Params:
     raised: bool = True
 
     def __post_init__(self) -> None:
-        for name in ("bay_width", "depth", "leg", "pitch"):
+        for name in ("bay_width", "depth", "leg", "pitch", "stick"):
             if not math.isfinite(getattr(self, name)):
                 raise ValueError(f"{name} must be a number")
         if not 0 <= self.kerf <= INCH:

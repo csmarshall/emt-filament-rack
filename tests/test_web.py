@@ -85,3 +85,22 @@ def test_saw_kerf_is_counted() -> None:
     assert round(reply["sticks_used"], 2) == 6.14 and 'assuming 0.125" lost per cut' in reply["sheet_md"]
     assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=-1), PARTS))
     assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=None), PARTS))
+
+
+def test_spools_are_placed_where_they_sit() -> None:
+    placed = json.loads(web.build(request(), PARTS))["placed_spools"]
+    assert len(placed) == 48 and {s["shelf"] for s in placed} == {"full"}
+    assert min(s["centre"][2] for s in placed) > Params().level_z(1)  # nothing on the raised bottom frame
+    levels = [FULL, {"kind": "half", "bays": [True, False]}]
+    placed = json.loads(web.build(request(levels=levels), PARTS))["placed_spools"]
+    assert sum(s["shelf"] == "half" for s in placed) == 7 and sum(s["shelf"] == "full" for s in placed) == 12
+    p = Params(levels=(Level(), Level("half", (True, False))))
+    assert all(p.depth - p.half < s["centre"][1] < p.depth for s in placed if s["shelf"] == "half")
+
+
+def test_stock_length_is_an_input() -> None:
+    reply = json.loads(web.build(request(stick=96), PARTS))
+    assert len(reply["sticks"]) == 8 and round(reply["sticks_used"], 2) == 7.59 and reply["stick_in"] == 96
+    assert "sticks of 8 ft to buy" in reply["sheet_md"]
+    assert "error" in json.loads(web.build(request(stick=10), PARTS))  # shorter than a piece
+    assert "error" in json.loads(web.build(request(stick=None), PARTS))

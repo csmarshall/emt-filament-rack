@@ -22,7 +22,7 @@ function el(tag, text, attrs = {}) {
 }
 
 // Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
-const LENGTHS = ["long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
+const LENGTHS = ["stick", "long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches) => (inches * perInch()).toFixed(2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
@@ -169,6 +169,14 @@ function drawRuler(left, height) {
   ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
+// The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
+function drawFloor(box) {
+  const points = [box.min.y + SIDE / 2, box.max.y - SIDE / 2].flatMap((y) => [
+    new THREE.Vector3(box.min.x - 1000, y, 0), new THREE.Vector3(box.max.x + 1300, y, 0)]);
+  const line = new THREE.LineBasicMaterial({ color: 0x8a8f98, transparent: true, opacity: 0.55 });
+  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), line);
+}
+
 function geometry(kind) {
   if (!stls.has(kind)) stls.set(kind, new STLLoader().loadAsync(table[kind].stl));
   return stls.get(kind);
@@ -194,7 +202,16 @@ async function drawRack(reply) {
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
     rack.add(mesh);
   }
+  const spools = new THREE.Group(); // kept out of the box below, so the ruler and camera follow the rack itself
+  for (const spool of reply.placed_spools) {
+    const disc = new THREE.CylinderGeometry(spool.diameter / 2, spool.diameter / 2, spool.width * 0.92, 32).rotateZ(Math.PI / 2);
+    const mesh = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ color: spool.shelf === "half" ? 0xf29a9a : 0x8ccaf0,
+      transparent: true, opacity: 0.35, depthWrite: false }));
+    mesh.position.set(...spool.centre);
+    spools.add(mesh);
+  }
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  rack.add(spools, drawFloor(box));
   drawRuler(box.max.x + 320, box.max.z);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
   const key = size.toArray().map(Math.round).join();
@@ -217,16 +234,16 @@ function update() {
     $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
   }
   const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, length(id)])), bays: typed("bays"), levels,
-    raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
+    raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
     spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH) };
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
   sheet = reply.sheet_md;
-  $("summary").textContent = `Buy ${reply.sticks.length} sticks of 10 ft (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `;
+  $("summary").textContent = `Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used), ${reply.waste_note}. `;
   const { full, half } = reply.capacity;
-  $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth, `
-    + `${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.`;
+  $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
+    + (levels.some((l) => l.kind === "half") ? `, ${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.` : ".");
   fillTable("parts", ["Printed part", "Qty", "File"], Object.entries(reply.parts).map(([kind, qty]) => [kind, String(qty), stlLink(kind)]));
   fillTable("cuts", ["Cut", "Qty", "Use"], reply.cuts.map((c) => [show(c.cut_mm), String(c.qty), c.uses.join(", ")]));
   $("sticks").replaceChildren(...reply.sticks.map((s) => el("li", s.map((c) => show(c * INCH)).join(", "))));
