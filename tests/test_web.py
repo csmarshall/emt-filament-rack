@@ -104,3 +104,25 @@ def test_stock_length_is_an_input() -> None:
     assert "sticks of 8 ft to buy" in reply["sheet_md"]
     assert "error" in json.loads(web.build(request(stick=10), PARTS))  # shorter than a piece
     assert "error" in json.loads(web.build(request(stick=None), PARTS))
+
+
+def test_spools_that_cannot_sit_there_are_not_counted() -> None:
+    wide = json.loads(web.build(request(depth=10.0), PARTS))
+    assert wide["capacity"] == {"full": 0, "half": 0} and wide["placed_spools"] == []
+    low = json.loads(web.build(request(level_height=4.0), PARTS))  # only the top shelf has nothing above it
+    assert low["capacity"]["full"] == 12 and len(low["placed_spools"]) == 12
+
+
+@pytest.mark.parametrize("bad", [{"spools": [0, 160]}, {"spools": [-200, 160]}, {"spool_widths": [0.025, 55]}])
+def test_impossible_spools_are_refused(bad: dict) -> None:
+    assert "error" in json.loads(web.build(request(**bad), PARTS))
+
+
+@pytest.mark.parametrize(("changes", "message"), [
+    ({"levels": [FULL, {"kind": "half"}], "half_depth": 5.0}, 'small (half depth rail) must be a cut of 2.05" to 2.93"'),
+    ({"levels": [FULL, {"kind": "half"}], "depth": 8.0, "half_depth": 6.0}, 'small (half depth rail) must be a cut of 2.05" to 4.93"'),
+    ({"long": 1.0}, 'long must be a cut of at least 2.05"'),
+    ({"stick": 10}, 'long is longer than the stock length of 10.00"'),
+    ({"long": 1.0, "unit": "cm"}, "long must be a cut of at least 5.2 cm")])
+def test_errors_speak_in_cut_lengths(changes: dict, message: str) -> None:
+    assert message in json.loads(web.build(request(**changes), PARTS))["error"]

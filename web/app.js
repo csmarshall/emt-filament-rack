@@ -26,25 +26,27 @@ const LENGTHS = ["stick", "long", "level_height", "depth", "half_depth", "kerf",
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches) => (inches * perInch()).toFixed(2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
-const inches = (id) => (typed(id) === null ? null : typed(id) / perInch());
-let unit = "in";
+// Each length field keeps its exact value in inches beside what it shows, so changing units never drifts.
+const inches = (id) => ($(id).dataset.in === "" ? null : Number($(id).dataset.in));
+function remember(id) {
+  $(id).dataset.in = typed(id) === null ? "" : String(typed(id) / perInch());
+}
+
+function setInches(id, value) {
+  $(id).dataset.in = String(value);
+  $(id).value = field(value);
+}
 
 function changeUnits() {
-  const next = $("units").value;
   for (const id of LENGTHS) {
-    if ($(id).value !== "") $(id).value = (($(id).value / perInch(unit)) * perInch(next)).toFixed(2);
+    if (inches(id) !== null) $(id).value = field(inches(id));
   }
-  unit = next;
-  for (const node of document.querySelectorAll(".u")) node.textContent = next;
+  for (const node of document.querySelectorAll(".u")) node.textContent = $("units").value;
   update();
 }
 
-const bayCount = () => Math.max(1, Math.min(12, Math.round(Number($("bays").value)) || 1));
 const typed = (id) => ($(id).value === "" ? null : Number($(id).value));
 
-function length(id) {
-  return $(id).value === field(DEFAULTS[id]) ? DEFAULTS[id] : inches(id);
-}
 
 // Full levels below the top always run every bay.
 function tidyLevels() {
@@ -230,12 +232,12 @@ function update() {
   $("kerf_row").hidden = $("tube_cutter").checked;
   drawEditor();
   for (const id of Object.keys(DEFAULTS)) {
-    const value = length(id);
+    const value = inches(id);
     $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
   }
-  const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, length(id)])), bays: typed("bays"), levels,
+  const request = { ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
-    spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH) };
+    spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH), unit: $("units").value };
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
@@ -255,9 +257,10 @@ function update() {
   drawRack(reply).catch((e) => { $("error").textContent = `Could not draw the rack: ${e.message}`; });
 }
 
+// Runs once the field is committed, not on each keystroke: typing "10" must not pass through 1 bay and lose the switches.
 function changeBays() {
-  if (typed("bays") === null) return;
-  const wanted = bayCount();
+  const wanted = typed("bays");
+  if (!Number.isInteger(wanted) || wanted < 1 || wanted > 12) return update(); // the rules say what is wrong
   while (shownBays < wanted) {
     levels = JSON.parse(web.add_bay(JSON.stringify({ bays: shownBays, levels }))).levels;
     shownBays++;
@@ -268,7 +271,11 @@ function changeBays() {
 }
 
 async function start() {
-  for (const [id, value] of Object.entries(DEFAULTS)) $(id).value = field(value);
+  $("inputs").inert = true; // nothing typed before the listeners exist would be noticed
+  for (const id of LENGTHS) {
+    if (id in DEFAULTS) setInches(id, DEFAULTS[id]);
+    else remember(id);
+  }
   const python = await loadPyodide();
   python.FS.mkdirTree("rack");
   for (const name of SOURCES) {
@@ -279,10 +286,13 @@ async function start() {
   web = python.pyimport("rack.web");
   table = await (await fetch("models/parts.json")).json();
   $("inputs").addEventListener("input", (event) => {
-    if (event.target.id === "units") changeUnits();
-    else if (event.target.id === "bays") changeBays();
-    else update();
+    const { id } = event.target;
+    if (id === "bays") return; // handled on "change"
+    if (id === "units") return changeUnits();
+    if (LENGTHS.includes(id)) remember(id);
+    update();
   });
+  $("bays").addEventListener("change", changeBays);
   $("inputs").addEventListener("submit", (event) => event.preventDefault());
   $("add_full").onclick = () => {
     const firstHalf = levels.findIndex((l) => l.kind === "half");
@@ -296,6 +306,7 @@ async function start() {
     URL.revokeObjectURL(url);
   };
   $("status").textContent = "";
+  $("inputs").inert = false;
   update();
 }
 

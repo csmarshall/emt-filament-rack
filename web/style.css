@@ -14,6 +14,7 @@ table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: 2
 label[hidden] { display: none; }
 #capacity { margin: 22px 0; }
 .short { color: #c0182b; }
+h3 { font-size: 13px; margin: 8px 0 2px; }
 #error { color: #c0182b; font-weight: 600; }
 #view { height: 70vh; border: 1px solid #ddd; margin-top: 10px; background: #f7f7f7; }
 #spools { display: flex; flex-wrap: wrap; gap: 12px; } figure { margin: 0; }
