@@ -1,7 +1,7 @@
 """The author's test socket with one set screw hole per side, to pick the M3 pilot size.
 
 Modified from emt_5_inch_test_cap.stl by matttheamateur, CC BY-SA 4.0 (see third_party/). Holes sit where the
-author's connectors have theirs. Each hole's diameter is engraved below it.
+author's connectors have theirs. Each hole's diameter is engraved below it; the modelled thread says M3.
 
 Usage: uv run python -m tools.make_test_socket [--out FILE]
 """
@@ -15,13 +15,18 @@ import trimesh
 
 from rack import connectors
 from rack import log as rack_log
+from tools.make_insert_ref import SINK, helical_ridge
 
 log = logging.getLogger("test_socket")
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "models" / "test_socket_m3.stl"
-# Modelled diameters. Three M3 pilots, then the connectors' own hole size as the comparison.
-HOLES = (2.5, 2.7, 2.9, 3.48)
+# Modelled diameters of three plain pilot holes the set screw threads itself into; the fourth side is a modelled thread.
+HOLES = (2.5, 2.7, 2.9)
+M3_PITCH = 0.5
+M3_CLEARANCE = 0.2  # added to both thread diameters to allow for the print closing up; a guess
+M3_MAJOR_D = 3.0 + M3_CLEARANCE
+M3_MINOR_D = 3.0 - 1.0825 * M3_PITCH + M3_CLEARANCE
 HOLE_DEPTH = 13.0  # from the mouth, as on the connectors
 LABEL_SIZE = 6.0  # text height
 LABEL_DEPTH = 0.8
@@ -44,6 +49,18 @@ def label(text: str, centre: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
     return trimesh.Trimesh([v.toTuple() for v in verts], faces)
 
 
+def thread_cutter(start: np.ndarray, out: np.ndarray, length: float) -> list[trimesh.Trimesh]:
+    """Core and helical groove that leave a right-hand M3 thread from `start` along `out`."""
+    base = M3_PITCH * 0.875
+    teeth = ((0.0, M3_MINOR_D / 2 - SINK), (base / 2, M3_MAJOR_D / 2), (base, M3_MINOR_D / 2 - SINK))
+    ridge = helical_ridge(0.0, length, M3_PITCH, lambda _z, _angle: teeth)
+    verts, faces = ridge.tessellate(0.01, 0.1)
+    groove = trimesh.Trimesh([v.toTuple() for v in verts], faces)
+    groove.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], out))
+    groove.apply_translation(start)
+    return [cylinder(M3_MINOR_D, start, start + out * length), groove]
+
+
 def build() -> trimesh.Trimesh:
     """The drilled and labelled test socket, in the source STL's frame."""
     cap = connectors.load("emt_5_inch_test_cap.stl")
@@ -51,12 +68,16 @@ def build() -> trimesh.Trimesh:
     mouth = np.array(socket.axis_point)
     axis = mouth + np.array([0, HOLE_DEPTH, 0])
     cuts = []
-    for diameter, side in zip(HOLES, SIDES, strict=True):
+    for diameter, side in zip((*HOLES, None), SIDES, strict=True):
         out = np.array(side, dtype=float)
-        cuts.append(cylinder(diameter, axis, axis + out * 20))
+        if diameter is None:
+            cuts += thread_cutter(axis + out * 7, out, 8.0)  # from inside the bore to past the face
+        else:
+            cuts.append(cylinder(diameter, axis, axis + out * 20))
         face = axis + out * float(np.dot(out, cap.bounds[1 if sum(side) > 0 else 0] - axis))
-        cuts.append(label(f"{diameter:.1f}", face + np.array([0, LABEL_SETBACK, 0]), out))
-        log.debug("side %s: %.2f mm hole", side, diameter)
+        text = "M3" if diameter is None else f"{diameter:.1f}"
+        cuts.append(label(text, face + np.array([0, LABEL_SETBACK, 0]), out))
+        log.debug("side %s: %s", side, text)
     return trimesh.boolean.difference([cap, *cuts], engine="manifold")
 
 
@@ -69,7 +90,7 @@ def main() -> None:
     rack_log.setup(args.log_level)
     mesh = build()
     mesh.export(args.out)
-    log.info("wrote %s (watertight=%s, holes %s mm)", args.out, mesh.is_watertight, HOLES)
+    log.info("wrote %s (watertight=%s, holes %s mm and M3 thread)", args.out, mesh.is_watertight, HOLES)
 
 
 if __name__ == "__main__":
