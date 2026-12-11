@@ -3,9 +3,10 @@ from rack import model
 from rack.model import INCH, Params
 
 
-def waste_note(p: Params) -> str:
+def waste_note(p: Params, unit: str = "in") -> str:
     """What the stick count assumes is lost at each cut."""
-    return f'assuming {p.kerf / INCH:g}" lost per cut' if p.kerf else "assuming a tube cutter, which loses nothing per cut"
+    lost = f"{p.kerf / 10:g} cm" if unit == "cm" else f'{p.kerf / INCH:g}"'
+    return f"assuming {lost} lost per cut" if p.kerf else "assuming a tube cutter, which loses nothing per cut"
 
 
 def tables(p: Params) -> str:

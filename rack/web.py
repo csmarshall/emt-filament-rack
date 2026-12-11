@@ -1,6 +1,8 @@
 """The page's entry point: JSON in, JSON out. Standard library only."""
 import json
 import logging
+import math
+from urllib.parse import parse_qsl
 
 from rack import model, place, report
 from rack.model import INCH, Level, Params
@@ -137,6 +139,91 @@ def _placed(p: Params, diameters: list, widths: list) -> list[dict]:
     return out
 
 
+_CUBE_IN = Params.cube / INCH
+# What a fresh page shows; a link leaves out anything equal to this. Lengths are cut lengths in inches, spools in mm.
+DEFAULT_STATE: dict = {
+    "unit": "in", "long": 18 - _CUBE_IN, "level_height": 12 - _CUBE_IN, "depth": 6.0, "half_depth": (6 + _CUBE_IN) / 2 - _CUBE_IN,
+    "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
+    "spool_widths": [70.0, 55.0], "levels": [{"kind": "full", "bays": None}] * 4,
+}
+_ORDER = list(DEFAULT_STATE)
+
+
+def _text(value: object) -> str:
+    """One canonical text per value, so the same layout always gives the same link."""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return f"{float(value):.6f}".rstrip("0").rstrip(".") or "0"
+    if isinstance(value, list) and value and isinstance(value[0], dict):  # levels
+        return ",".join(level["kind"][0].upper() + ("" if level["bays"] is None or all(level["bays"])
+                                                     else "".join("1" if on else "0" for on in level["bays"]))
+                        for level in value)
+    if isinstance(value, list):
+        return ",".join(_text(v) for v in value)
+    return str(value)
+
+
+def encode_state(state: str) -> str:
+    """The link text (without #) for a page state; empty for the default rack."""
+    data = DEFAULT_STATE | json.loads(state)
+    return "&".join(f"{key}={_text(data[key])}" for key in _ORDER if _text(data[key]) != _text(DEFAULT_STATE[key]))
+
+
+def _read(key: str, text: str) -> object:
+    default = DEFAULT_STATE[key]
+    if key == "unit":
+        if text not in ("in", "cm"):
+            raise ValueError("unit must be in or cm")
+        return text
+    if isinstance(default, bool):
+        if text not in ("0", "1"):
+            raise ValueError(f"{key} must be 0 or 1")
+        return text == "1"
+    if isinstance(default, (int, float)):
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError(f"{key} must be a number")
+        if key == "bays":
+            if not (value.is_integer() and 1 <= value <= MAX_BAYS):
+                raise ValueError(f"bays must be a whole number from 1 to {MAX_BAYS}")
+            return int(value)
+        return value
+    if key == "levels":
+        out = []
+        items = text.split(",")
+        if len(items) > MAX_LEVELS:
+            raise ValueError(f"at most {MAX_LEVELS} levels")
+        for item in items:
+            if not item or item[0] not in "FH" or set(item[1:]) - {"0", "1"}:
+                raise ValueError(f"levels: {item!r} is not F or H with optional bay switches")
+            if len(item) - 1 > MAX_BAYS:
+                raise ValueError(f"at most {MAX_BAYS} bay switches per level")
+            out.append({"kind": "full" if item[0] == "F" else "half", "bays": [c == "1" for c in item[1:]] or None})
+        return out
+    values = [float(v) for v in text.split(",")]
+    if len(values) != len(default):
+        raise ValueError(f"{key} needs {len(default)} values")
+    return values
+
+
+def decode_state(link: str) -> str:
+    """The page state for a link (with or without #), or {"error": message}."""
+    try:
+        state = dict(DEFAULT_STATE)
+        seen = set()
+        for key, text in parse_qsl(link.lstrip("#"), keep_blank_values=True, strict_parsing=bool(link.lstrip("#"))):
+            if key not in DEFAULT_STATE:
+                raise ValueError(f"unknown setting {key!r}")
+            if key in seen:
+                raise ValueError(f"{key} appears twice")
+            seen.add(key)
+            state[key] = _read(key, text)
+        return json.dumps(state)
+    except (ValueError, TypeError) as e:
+        return json.dumps({"error": f"This link could not be read ({e}), so the default rack is shown."})
+
+
 def build(request: str, parts: str) -> str:
     """Everything the page shows for one request, or {"error": message}."""
     try:
@@ -149,7 +236,7 @@ def build(request: str, parts: str) -> str:
             "cuts": [{"cut_in": r.cut / INCH, "cut_mm": r.cut, "qty": r.qty, "uses": list(r.uses)} for r in model.cut_list(p)],
             "sticks": [[length / INCH for length in stick] for stick in model.pack(p)],
             "sheet_md": report.sheet(p),
-            "waste_note": report.waste_note(p),
+            "waste_note": report.waste_note(p, data.get("unit", "in")),
             "sticks_used": model.sticks_used(p),
             "stick_in": round(p.stick / INCH, 3),
             "capacity": {shelf: sum(s["shelf"] == shelf for s in placed) for shelf in ("full", "half")},

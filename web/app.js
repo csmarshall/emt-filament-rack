@@ -8,6 +8,7 @@ const INCH = 25.4, CUBE_IN = 26 / INCH, ROD_MM = 17.93;
 const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
 // Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
 const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
+const SPOOL_DEFAULTS = { big: 200, little: 160, bigw: 70, littlew: 55 }; // mm, exact so the default link stays empty
 const COLOURS = { "3-way": 0x2a9d4b, "4-way tee": 0xe8731a, "5-way": 0x2b6fc4, tee: 0x9b3fb5, elbow: 0xc0182b,
   "sliding clamp": 0xd9b200, "foot plug": 0x333333 };
 
@@ -24,8 +25,40 @@ function el(tag, text, attrs = {}) {
 // Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
 const LENGTHS = ["stick", "long", "level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
-const field = (inches) => (inches * perInch()).toFixed(2);
+const field = (inches, id = "") => (inches * perInch()).toFixed(id === "kerf" ? 3 : 2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
+// Everything a user can tweak, in the form rack/web.py reads and writes for the link.
+function pageState() {
+  const mm = (id) => (inches(id) === null ? null : inches(id) * INCH);
+  return { unit: $("units").value, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"),
+    raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"),
+    spools: [mm("big"), mm("little")], spool_widths: [mm("bigw"), mm("littlew")], levels };
+}
+
+function applyState(state) {
+  $("units").value = state.unit;
+  for (const node of document.querySelectorAll(".u")) node.textContent = state.unit;
+  for (const id of Object.keys(DEFAULTS)) setInches(id, state[id]);
+  setInches("kerf", state.kerf);
+  setInches("stick", state.stick);
+  ["big", "little"].forEach((id, i) => setInches(id, state.spools[i] / INCH));
+  ["bigw", "littlew"].forEach((id, i) => setInches(id, state.spool_widths[i] / INCH));
+  $("bays").value = state.bays;
+  shownBays = state.bays;
+  $("raised").checked = state.raised;
+  $("tube_cutter").checked = state.tube_cutter;
+  levels = state.levels;
+}
+
+function updateLink() {
+  const state = pageState();
+  if (Object.values(state).some((v) => v === null || (Array.isArray(v) && v.includes(null)))) return; // mid-edit
+  const link = web.encode_state(JSON.stringify(state));
+  const query = link ? `#${link}` : "";
+  history.replaceState(null, "", `${location.pathname}${location.search}${query}`);
+  $("share").value = `${location.origin}${location.pathname}${location.search}${query}`;
+}
+
 // Each length field keeps its exact value in inches beside what it shows, so changing units never drifts.
 const inches = (id) => ($(id).dataset.in === "" ? null : Number($(id).dataset.in));
 function remember(id) {
@@ -34,12 +67,12 @@ function remember(id) {
 
 function setInches(id, value) {
   $(id).dataset.in = String(value);
-  $(id).value = field(value);
+  $(id).value = field(value, id);
 }
 
 function changeUnits() {
   for (const id of LENGTHS) {
-    if (inches(id) !== null) $(id).value = field(inches(id));
+    if (inches(id) !== null) $(id).value = field(inches(id), id);
   }
   for (const node of document.querySelectorAll(".u")) node.textContent = $("units").value;
   update();
@@ -241,6 +274,7 @@ function update() {
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
+  updateLink();
   sheet = reply.sheet_md;
   // Under a quarter of a stick left over means little margin for a miscut.
   const left = reply.sticks.length - reply.sticks_used;
@@ -274,6 +308,9 @@ async function start() {
   $("inputs").inert = true; // nothing typed before the listeners exist would be noticed
   for (const id of LENGTHS) {
     if (id in DEFAULTS) setInches(id, DEFAULTS[id]);
+    else if (id in SPOOL_DEFAULTS) setInches(id, SPOOL_DEFAULTS[id] / INCH);
+    else if (id === "kerf") setInches(id, 0.125);
+    else if (id === "stick") setInches(id, 120);
     else remember(id);
   }
   const python = await loadPyodide();
@@ -285,6 +322,12 @@ async function start() {
   }
   web = python.pyimport("rack.web");
   table = await (await fetch("models/parts.json")).json();
+  const link = location.hash.slice(1);
+  if (link) {
+    const state = JSON.parse(web.decode_state(link));
+    if (state.error) $("error").textContent = state.error;
+    else applyState(state);
+  }
   $("inputs").addEventListener("input", (event) => {
     const { id } = event.target;
     if (id === "bays") return; // handled on "change"
@@ -294,6 +337,12 @@ async function start() {
   });
   $("bays").addEventListener("change", changeBays);
   $("inputs").addEventListener("submit", (event) => event.preventDefault());
+  $("copy").onclick = async () => {
+    $("share").select();
+    try { await navigator.clipboard.writeText($("share").value); $("copy").textContent = "Copied"; }
+    catch { $("copy").textContent = "Press Ctrl+C"; }
+    setTimeout(() => { $("copy").textContent = "Copy link"; }, 1500);
+  };
   $("add_full").onclick = () => {
     const firstHalf = levels.findIndex((l) => l.kind === "half");
     levels.splice(firstHalf < 0 ? levels.length : firstHalf, 0, { kind: "full", bays: null });
