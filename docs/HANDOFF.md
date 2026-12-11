@@ -44,10 +44,6 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 8. Strength of the horizontal sockets under shelf load: not analysed.
 9. Print settings for ASA-CF: not verified. The one shipped 3MF is a test plate on the stock Generic ASA profile, checked by slicing only.
 
-## Optional change
-
-The top level could use four 3-ways and two 4-way tees, which saves some plastic and leaves no open sockets. The design as decided keeps 4-way tees and 5-ways.
-
 ## Checks and their limits
 
 `uv run pytest` checks counts against the design brief and places the author's meshes in the model and probes each conduit end for an empty bore, walls beside it and a seat where the cut length expects it. The probes are points, not a full interference check. It cannot tell whether real conduit fits a printed socket, or whether the rack is strong or stable.

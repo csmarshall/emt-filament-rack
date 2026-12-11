@@ -21,7 +21,7 @@ from tools.make_cut_sheet import ROOT, add_design_args, params_from
 log = logging.getLogger("diagrams")
 
 EXPLODE = 1.35  # node spacing multiplier in the exploded view
-COLOURS = {"4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot plug": "[0.2,0.2,0.2]"}
+COLOURS = {"3-way": "[0.2,0.65,0.3]", "4-way tee": "[0.95,0.45,0.1]", "5-way": "[0.15,0.45,0.85]", "foot plug": "[0.2,0.2,0.2]"}
 
 
 def cylinder(a: np.ndarray, b: np.ndarray, d: float, colour: str) -> str:

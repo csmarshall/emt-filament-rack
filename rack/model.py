@@ -95,19 +95,22 @@ def directions(p: Params) -> dict[Node, set[Direction]]:
 
 
 def socket_directions(p: Params) -> dict[Node, set[Direction]]:
-    """Sockets each connector must present: its conduit plus the full vertical pair, so a spare socket points up (empty) or down (foot plug)."""
-    return {n: d | {(0, 0, 1), (0, 0, -1)} for n, d in directions(p).items()}
+    """Sockets each connector must present: its conduit, plus a downward one on the bottom frame for the foot plug."""
+    return {n: d | {(0, 0, -1)} for n, d in directions(p).items()}
 
 
 def connector_kind(p: Params, node: Node) -> str:
-    """Corner posts take a 4-way tee, middle posts a 5-way. Top upward sockets stay empty."""
-    return "4-way tee" if node[0] in (0, p.bays) else "5-way"
+    """Corner posts take a 4-way tee and middle posts a 5-way; on the top level, with nothing above, a 3-way and a 4-way tee."""
+    corner, top = node[0] in (0, p.bays), node[2] == p.shelves
+    if top:
+        return "3-way" if corner else "4-way tee"
+    return "4-way tee" if corner else "5-way"
 
 
 def part_counts(p: Params) -> dict[str, int]:
     """Printed parts."""
     kinds = Counter(connector_kind(p, n) for n in nodes(p))
-    return {"4-way tee": kinds["4-way tee"], "5-way": kinds["5-way"], "foot plug": 2 * (p.bays + 1)}
+    return {"3-way": kinds["3-way"], "4-way tee": kinds["4-way tee"], "5-way": kinds["5-way"], "foot plug": 2 * (p.bays + 1)}
 
 
 @dataclass(frozen=True)

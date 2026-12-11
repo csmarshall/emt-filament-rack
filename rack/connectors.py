@@ -13,7 +13,7 @@ from rack.model import Direction
 log = logging.getLogger(__name__)
 
 STL_DIR = Path(__file__).resolve().parent.parent / "third_party" / "matttheamateur-emt-connectors"
-FILES = {"4-way tee": "emt_5_inch_4_way_tee.stl", "5-way": "emt-5-inch-5-way.stl"}
+FILES = {"3-way": "emt_5_inch_3_way.stl", "4-way tee": "emt_5_inch_4_way_tee.stl", "5-way": "emt-5-inch-5-way.stl"}
 
 
 @dataclass(frozen=True)

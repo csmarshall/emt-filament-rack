@@ -25,7 +25,7 @@ def built(ribs: bool = True) -> cq.Workplane:
 
 def test_design_counts() -> None:
     """The numbers in the design brief, with the depth rails at a 6 inch cut and foot plugs in place of stubs."""
-    assert model.part_counts(P) == {"4-way tee": 20, "5-way": 10, "foot plug": 6}
+    assert model.part_counts(P) == {"3-way": 4, "4-way tee": 18, "5-way": 8, "foot plug": 6}
     assert [(round(r.span / INCH, 6), round(r.cut, 1), r.qty) for r in model.cut_list(P)] == [
         (18, 431.2, 26), (12, 278.8, 18), (7.023622, 152.4, 15)] 
     assert len(model.pack(P)) == 7
@@ -46,7 +46,7 @@ def test_other_designs() -> None:
         Params(bays=0)
 
 
-@pytest.mark.parametrize(("kind", "count", "bores"), [("4-way tee", 4, [18.0] * 4), ("5-way", 5, [18.0] * 4 + [18.3])])
+@pytest.mark.parametrize(("kind", "count", "bores"), [("3-way", 3, [18.0] * 3), ("4-way tee", 4, [18.0] * 4), ("5-way", 5, [18.0] * 4 + [18.3])])
 def test_stl_sockets(kind: str, count: int, bores: list[float]) -> None:
     """Socket count, bore and depth as measured from the STLs."""
     found = connectors.kind_sockets(kind)
@@ -183,11 +183,11 @@ def test_diagram_source_covers_every_part() -> None:
     assert text.count("cylinder(") == len(model.pipes(P))
 
 
-def test_spare_sockets_point_up() -> None:
-    """On the top level the only unused socket faces up, as the docs say."""
+def test_no_socket_is_left_open() -> None:
+    """The only socket without conduit is the downward one that takes a foot plug."""
     needed, used = model.socket_directions(P), model.directions(P)
     for node in model.nodes(P):
-        assert needed[node] - used[node] <= ({(0, 0, 1), (0, 0, -1)} if node[2] == 0 else {(0, 0, 1)})
+        assert needed[node] - used[node] <= ({(0, 0, -1)} if node[2] == 0 else set())
         assert len(needed[node]) == len(connectors.kind_sockets(model.connector_kind(P, node)))
 
 
