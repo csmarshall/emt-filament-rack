@@ -1,33 +1,35 @@
 # Interactive rack builder (issue #8)
 
 ## Intent
-Enter a few lengths and shelf counts and get a drawing of the whole rack, the list of parts to print and the conduit cut sheet, for any size of rack rather than only the one in this repo.
+Enter a few lengths, then lay out levels and bays, and get a drawing of the whole rack, the list of parts to print and the conduit cut sheet, for any such rack rather than only the one in this repo.
 
 ## Inputs
 | Input | Meaning | Default |
 |---|---|---|
 | long | width of each bay, and the post length under the first shelf when raised | 18" |
-| full shelf height | spacing between full shelves | 12" |
-| medium | depth, front to back | 7.02" (6" cut) |
-| small | spacing of half shelves | 6" (builder's call) |
-| bays | columns side by side | 2 (builder's call) |
-| full shelves | count; always below the half shelves | 4 |
-| half shelves | count | 0 |
-| raised | bottom frame, then `long` posts up to the first full shelf. Off: the first full shelf is the bottom frame, on the feet | on |
+| level height | spacing between levels, full and half alike | 12" |
+| medium | depth of a full level | 7.02" (6" cut) |
+| small | depth of a half level, for small specialty spools | 3.51" |
+| bays | columns side by side | 2 |
+| levels | a list, bottom up, each full or half, with each bay switched on or off | 4 full, all bays on |
+| raised | bottom frame, then `long` posts up to the first level. Off: the first level is the bottom frame, on the feet | on |
 
-All lengths are centre to centre, as `rack.model.Params` has them; the page shows the resulting cut length beside each (builder's call). The defaults reproduce today's rack exactly.
+All lengths are centre to centre, as `rack.model.Params` has them; the page shows the resulting cut length beside each. The defaults reproduce today's rack exactly. Levels are edited as in the throwaway planner: a grid of levels by bays.
 
-## Half shelves
-- Always above the full shelves. They share one uncut post section per post, from the top full shelf to a top frame of 3-way corners and 4-way tee middles. The section's centre-to-centre length is `half shelves x small`.
-- The top frame counts as one of the half shelves. N half shelves are N-1 sliding shelves plus the top frame. With 0, the top full shelf is the top frame, as today.
-- A sliding half shelf is a front and a back width rail per bay, no depth rails (builder's call, stated to the user). The top frame keeps its depth rails, so no socket is left open.
-- Sliding parts: bore 18.5 over the post, 18.2 socket(s) for the rail, 2.6 mm M3 set screw holes. Corner posts use the author's through tee, modified. Middle posts need two opposite sockets, made from the author's through 5-way with the third socket unused or removed.
+## Half levels
+- Full height, half depth, always above the full levels, against the back.
+- The back posts carry straight on up. The front posts stand on a **sliding clamp** on each depth rail of the top full level, `small` forward of the back; the depth rail stays one piece.
+- Above the first half level, half levels use the ordinary connectors, with width rails and depth rails like any level.
+- Sliding clamp: 18.5 bore over the depth rail, one 18.2 socket upward, 2.6 mm M3 set screw holes in both. Made from the author's through tee, whose socket sits the same 13 mm from the bore axis as a connector's, so post cut lengths do not change.
+
+## Connectors
+The kind at each position follows from the directions it needs: 5-way, 4-way tee, 3-way, and with bays switched off, tee or elbow. All are modified like today's three (18.2 bores, M3 holes). Posts run from the feet up to the highest level that uses them.
 
 ## Outputs
 - 3D drawing of the assembled rack, from the real connector meshes, that can be rotated.
 - Print list: each part, quantity and STL download.
 - Cut sheet: lengths and quantities, and a per-stick layout (10 ft sticks, 1/8" kerf).
-- Warnings or refusal for impossible sizes (connector arms colliding, a piece longer than a stick, half shelves too close for the sliding parts).
+- Warnings or refusal for: connector arms colliding (any span under 3.07"), a piece longer than a stick, a full level above a half level, half depth too close to full depth for the clamp to fit.
 
 ## Goals and non-goals
 Goals: one set of rules (`rack/model.py`) shared by the repo's tools and the page; usable by visiting a URL.
@@ -37,7 +39,7 @@ Anti-goals: a page whose numbers differ from the repo's cut sheet for the same i
 ## Constraints
 - Connectors are matttheamateur's, CC BY-SA 4.0: any page serving them credits the author and states the licence.
 - The disclaimer (nothing load tested) is shown on the page.
-- The sliding parts and the foot plug are not yet print tested.
+- The sliding clamp, tee, elbow and foot plug are not yet print tested.
 
 ## Approaches
 1. Chosen: a static page on GitHub Pages running the repo's Python with Pyodide. One copy of the rules; a few seconds on first load.
