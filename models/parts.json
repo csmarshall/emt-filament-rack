@@ -35,7 +35,7 @@
     26.0
    ]
   ],
-  "volume_cm3": 53.454
+  "volume_cm3": 53.44
  },
  "elbow": {
   "stl": "models/connectors/emt_elbow_m3.stl",
@@ -68,7 +68,7 @@
     26.0
    ]
   ],
-  "volume_cm3": 40.704
+  "volume_cm3": 40.695
  },
  "3-way": {
   "stl": "models/connectors/emt_3_way_m3.stl",
@@ -106,7 +106,7 @@
     52.0
    ]
   ],
-  "volume_cm3": 55.452
+  "volume_cm3": 55.425
  },
  "4-way tee": {
   "stl": "models/connectors/emt_4_way_tee_m3.stl",
@@ -149,7 +149,7 @@
     52.0
    ]
   ],
-  "volume_cm3": 68.456
+  "volume_cm3": 68.434
  },
  "5-way": {
   "stl": "models/connectors/emt_5_way_m3.stl",
@@ -197,7 +197,7 @@
     52.3
    ]
   ],
-  "volume_cm3": 82.635
+  "volume_cm3": 82.612
  },
  "sliding clamp": {
   "stl": "models/connectors/emt_sliding_clamp_m3.stl",
@@ -230,7 +230,7 @@
     26.0
    ]
   ],
-  "volume_cm3": 46.018
+  "volume_cm3": 46.005
  },
  "foot plug": {
   "stl": "models/foot_plug.stl",

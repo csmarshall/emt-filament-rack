@@ -39,7 +39,7 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 3. Press fit: whether 18.35 mm ribs grip without splitting the connector is untested; tune `RIB_TIP_D`.
 4. A retaining screw through the connector goes into the 2.6 mm wall outside the insert thread; check it clears.
 5. Does the friction fit work at all in ASA-CF on the U1? ASA and CF change shrinkage; the author's fit was PETG.
-6. Set screws: print `models/connectors/`, which has the author's side holes resized from 3.48 to 2.6 mm for M3. Screw length, and whether the screws also go into the conduit, are undecided.
+6. Set screws: print `models/connectors/`, which has the author's 3.48 mm side holes replaced by a modelled M3 thread (picked on a U1 ASA-CF test socket over 2.5, 2.7 and 2.9 mm holes). Screw length, and whether the screws also go into the conduit, are undecided.
 7. Cross-bracing: not designed.
 8. Strength of the horizontal sockets under shelf load: not analysed.
 9. Print settings for ASA-CF: not verified. The one shipped 3MF is a test plate on the stock Generic ASA profile, checked by slicing only.

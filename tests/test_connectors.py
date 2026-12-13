@@ -3,6 +3,18 @@ import pytest
 
 from rack import connectors
 from tools import make_connectors as mc
+from tools.make_test_socket import M3_MAJOR_D, M3_MINOR_D, M3_PITCH
+
+
+def assert_m3_thread(mesh, axis, out, side, bore_radius, wall):
+    """Open down the minor diameter, solid outside the major one, and thread teeth between the two."""
+    origins = [axis + side * (M3_MINOR_D / 2 - 0.1), axis + side * (M3_MAJOR_D / 2 + 0.1)]
+    assert list(mesh.ray.intersects_any(origins, [out, out])) == [False, True], out
+    radius = (M3_MINOR_D + M3_MAJOR_D) / 4
+    along = np.arange(bore_radius + 0.5, wall - 0.5, 0.05)
+    solid = mesh.contains(axis + np.outer(along, out) + side * radius)
+    teeth = int((solid[1:] != solid[:-1]).sum()) // 2
+    assert teeth >= (along[-1] - along[0]) / M3_PITCH - 1, (out, teeth)
 
 
 @pytest.mark.parametrize("kind", list(connectors.FILES))
@@ -27,9 +39,7 @@ def test_bores_and_set_screw_holes(kind):
         holes = mc.set_screw_holes(source, socket)
         assert holes
         for axis, out in holes:
-            side = np.cross(d, out)
-            origins = [axis + side * (mc.SCREW_HOLE / 2 + e) for e in (-0.1, 0.1)]
-            assert list(mesh.ray.intersects_any(origins, [out, out])) == [False, True], (socket.direction, out)
+            assert_m3_thread(mesh, axis, out, np.cross(d, out), socket.bore / 2, mc.wall_end(source, axis, out))
 
 
 @pytest.mark.parametrize("kind", list(connectors.FILES))
