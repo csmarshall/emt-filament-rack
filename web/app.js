@@ -232,9 +232,15 @@ function label(text, x, y, z, turn = 0, anchor = 0.5) {
   return sprite;
 }
 
+// Both rulers stop at the first numbered mark of the design's units at or past what they measure: whole feet, or half metres.
+function rulerLength(extent) {
+  const step = $("units").value === "cm" ? 500 : 12 * INCH;
+  return Math.ceil(extent / step - 1e-6) * step;
+}
+
 function drawRuler(left, height) {
   ruler.clear();
-  const tall = Math.ceil((height + 100) / (12 * INCH)) * 12 * INCH;
+  const tall = rulerLength(height);
   const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(left, 0, tall / 2);
@@ -247,10 +253,10 @@ function drawRuler(left, height) {
     else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
     if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
   };
-  for (let i = 0; i * INCH <= tall; i++) {
+  for (let i = 0; i * INCH <= tall + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
   }
-  for (let cm = 5; cm * 10 <= tall; cm += 5) {
+  for (let cm = 5; cm * 10 <= tall + 0.01; cm += 5) {
     mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
   }
   const lines = new THREE.BufferGeometry();
@@ -269,7 +275,7 @@ const LABEL_TILT = Math.PI / 6; // of the width ruler's numbers
 
 function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
-  const long = Math.ceil((width + 100) / (12 * INCH)) * 12 * INCH;
+  const long = rulerLength(width);
   // The vertical ruler's faint body as a flat strip, with its edge drawn.
   const shape = new THREE.PlaneGeometry(long, WIDTH_DEEP);
   const strip = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -286,10 +292,10 @@ function drawWidthRuler(from, width, depth) {
     ticks.push(from + along, edge, top, from + along, edge - side * WIDTH_TICK * (fraction / 0.6), top);
     if (text) widthRuler.add(label(text, from + along, edge, top, LABEL_TILT, near ? 1 : 0));
   };
-  for (let i = 0; i * INCH <= long; i++) {
+  for (let i = 0; i * INCH <= long + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
   }
-  for (let cm = 5; cm * 10 <= long; cm += 5) {
+  for (let cm = 5; cm * 10 <= long + 0.01; cm += 5) {
     mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
   }
   const lines = new THREE.BufferGeometry();
@@ -352,15 +358,18 @@ async function drawRack(reply) {
   }
   rack.updateMatrixWorld(true); // the connectors are placed by matrix, which a bounding box does not apply by itself
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const all = box.clone().union(new THREE.Box3().setFromObject(spools)); // the rulers also reach over what the rack holds
   rack.add(spools, drawFloor(box));
-  drawRuler(box.max.x + 320, box.max.z);
+  drawRuler(box.max.x + 320, all.max.z);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
-  drawWidthRuler(box.min.x, size.x, size.y);
+  drawWidthRuler(box.min.x, all.max.x - box.min.x, size.y);
   widthRuler.position.y = box.min.y - FRONT_GAP;
-  const key = size.toArray().map(Math.round).join();
+  const reach = rulerLength(all.max.z); // the view takes in the whole of the vertical ruler
+  const key = [...size.toArray(), reach].map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
     framed = key;
-    const far = Math.max(size.x, size.z) * 2.4;
+    const far = Math.max(size.x, reach) * 2.4;
+    centre.z = reach / 2;
     camera.position.set(centre.x + far * 0.45, centre.y - far, centre.z + far * 0.2);
     controls.target.copy(centre);
     controls.update();
