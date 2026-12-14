@@ -215,16 +215,31 @@ const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
-function label(text, x, y, z, turn = 0) {
+function textTexture(text) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
   const pen = canvas.getContext("2d");
   Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
   pen.fillText(text, 128, 32);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85, rotation: turn }));
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy(); // flat text is seen at a shallow angle
+  return texture;
+}
+
+function label(text, x, y, z) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text), transparent: true, opacity: 0.85 }));
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
+}
+
+// A number painted on a level surface, turned 45 degrees to the x axis.
+function flatLabel(text, x, y, z) {
+  const flat = new THREE.Mesh(new THREE.PlaneGeometry(150, 37.5),
+    new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true, depthWrite: false }));
+  flat.position.set(x, y, z);
+  flat.rotation.z = Math.PI / 4;
+  return flat;
 }
 
 function drawRuler(left, height) {
@@ -258,26 +273,26 @@ const widthRuler = new THREE.Group();
 scene.add(widthRuler);
 const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
 
-const WIDTH_DEEP = 80; // mm front to back of the width ruler: enough for its top to show from the usual view
+const WIDTH_DEEP = 64; // mm front to back of the width ruler
+const WIDTH_HIGH = SIDE / 2; // mm, its thickness
 
 function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
   const long = Math.ceil((width + 100) / (12 * INCH)) * 12 * INCH;
-  // A solid beam, each face its own shade and the edges drawn, so it reads as a block. Faces: +x, -x, +y, -y, +z, -z.
-  const shape = new THREE.BoxGeometry(long, WIDTH_DEEP, SIDE);
-  const post = new THREE.Mesh(shape, [0xaab1bc, 0xaab1bc, 0xdde1e6, 0xe4e7ec, 0xc6ccd5, 0xaab1bc].map(
-    (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })));
-  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0x6b7380 }));
-  post.position.set(from + long / 2, 0, SIDE / 2);
+  // The vertical ruler's faint body, laid on its side, with the edges drawn so it reads as a block.
+  const shape = new THREE.BoxGeometry(long, WIDTH_DEEP, WIDTH_HIGH);
+  const post = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0xbcc2cc }));
+  post.position.set(from + long / 2, 0, WIDTH_HIGH / 2);
   outline.position.copy(post.position);
-  const front = -WIDTH_DEEP / 2;
+  const front = -WIDTH_DEEP / 2, top = WIDTH_HIGH + 0.5;
   const ticks = [];
-  // The design's units hang from the top edge, the other scale stands on the bottom one; the middle stays blank.
+  // All on the top face: the design's units from the near edge, the other scale from the far one.
   const metric = $("units").value === "cm";
-  const mark = (along, fraction, text, top) => {
-    const edge = top ? SIDE : 0;
-    ticks.push(from + along, front, edge, from + along, front, edge + (top ? -1 : 1) * SIDE * fraction);
-    if (text) widthRuler.add(label(text, from + along, front, top ? SIDE + 45 : -45, Math.PI / 4));
+  const mark = (along, fraction, text, near) => {
+    const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
+    ticks.push(from + along, edge, top, from + along, edge - side * SIDE * fraction, top);
+    if (text) widthRuler.add(flatLabel(text, from + along, side * 8, top));
   };
   for (let i = 0; i * INCH <= long; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
@@ -289,7 +304,7 @@ function drawWidthRuler(from, width, depth) {
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
   // Dashed from the back of the rack's leftmost face out to zero, since perspective hides that they line up.
   const zero = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
-    [new THREE.Vector3(from, FRONT_GAP + depth, SIDE), new THREE.Vector3(from, front, SIDE)]),
+    [new THREE.Vector3(from, FRONT_GAP + depth, top), new THREE.Vector3(from, front, top)]),
   new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
   zero.computeLineDistances();
   widthRuler.add(zero);
