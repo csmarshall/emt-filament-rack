@@ -200,7 +200,30 @@ scene.add(rack, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.4));
 const stls = new Map();
 let framed = "";
 
-function render() { renderer.render(scene, camera); }
+// The width ruler's numbers lie along the line running back from their tick to the rack, as that line looks on screen
+// from here: the near ones on the far side of the tick from the rack, the others on the rack's side of it.
+function alignWidthLabels() {
+  camera.updateMatrixWorld();
+  widthRuler.updateMatrixWorld();
+  const { clientWidth: w, clientHeight: h } = renderer.domElement;
+  for (const sprite of widthRuler.children) {
+    if (sprite.userData.near === undefined) continue;
+    const tick = sprite.getWorldPosition(new THREE.Vector3()), back = tick.clone().add(new THREE.Vector3(0, 100, 0));
+    tick.project(camera);
+    back.project(camera);
+    let dx = (back.x - tick.x) * w, dy = (back.y - tick.y) * h;
+    const flipped = dx < 0; // keep the text reading left to right
+    if (flipped) [dx, dy] = [-dx, -dy];
+    const endsAtTick = sprite.userData.near !== flipped;
+    sprite.material.rotation = Math.atan2(dy, dx);
+    sprite.center.x = 0.5 + (endsAtTick ? 1 : -1) * sprite.userData.reach / 256; // 256 is the label canvas's width
+  }
+}
+
+function render() {
+  alignWidthLabels();
+  renderer.render(scene, camera);
+}
 controls.addEventListener("change", render);
 new ResizeObserver(() => {
   const { clientWidth: w, clientHeight: h } = $("view");
@@ -215,18 +238,15 @@ const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
-// A number as a sprite facing the camera. `turn` tilts it; `anchor` is which part of it sits on (x, y, z):
-// 0.5 its middle, 0 just before its first character, 1 just after its last.
-function label(text, x, y, z, turn = 0, anchor = 0.5) {
+// A number as a sprite facing the camera, centred on (x, y, z).
+function label(text, x, y, z) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
   const pen = canvas.getContext("2d");
-  const align = { 0: "left", 0.5: "center", 1: "right" }[anchor], inset = 20;
-  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: align, textBaseline: "middle" });
-  pen.fillText(text, { left: inset, center: 128, right: 256 - inset }[align], 32);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85,
-    rotation: turn }));
-  sprite.center.set(anchor, 0.5);
+  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
+  pen.fillText(text, 128, 32);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  sprite.userData.reach = pen.measureText(text).width / 2 + 20; // from its middle to just past either end, in canvas pixels
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
@@ -279,7 +299,6 @@ const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so b
 
 const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
 const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
-const LABEL_TILT = Math.PI / 6; // of the width ruler's numbers
 
 function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
@@ -292,13 +311,15 @@ function drawWidthRuler(from, width, depth) {
   outline.position.copy(strip.position);
   const front = -WIDTH_DEEP / 2, top = 0.5;
   const ticks = [];
-  // The design's units from the near edge, the other scale from the far one. Each number is outside
-  // its own edge, tilted on a line through its tick: the near ones end at it, the far ones start at it.
+  // The design's units from the near edge, the other scale from the far one. alignWidthLabels sets each number beside its tick.
   const metric = $("units").value === "cm";
   const mark = (along, fraction, text, near) => {
     const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
     ticks.push(from + along, edge, top, from + along, edge - side * WIDTH_TICK * (fraction / 0.6), top);
-    if (text) widthRuler.add(label(text, from + along, edge, top, LABEL_TILT, near ? 1 : 0));
+    if (!text) return;
+    const number = label(text, from + along, edge, top);
+    number.userData.near = near;
+    widthRuler.add(number);
   };
   for (let i = 0; i * INCH <= long + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
