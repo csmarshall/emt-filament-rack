@@ -189,19 +189,19 @@ def pieces(p: Params) -> list[tuple[str, float]]:
 
 SOCKET_BORE = 18.2  # the printed sockets, mm
 SCREW_LENGTHS = (3, 4, 5, 6, 8, 10, 12, 16, 20)  # standard M3 set screw lengths, mm
-SCREW_BITE = 1.5  # how far the screw's point must reach beyond the wall to grip the conduit, mm
+SCREW_BITE = 1.0  # how far the screw's point must reach beyond the wall to grip the conduit, mm
 
 
 def m3_screws(p: Params) -> dict[str, int]:
-    """M3 set screws to hold the rack: one per conduit end, two on each sliding clamp's rail, one per foot plug.
+    """M3 set screws to hold the rack: one per socket with conduit in it, a sliding clamp's through bore counted once.
 
     `length_mm` is the shortest standard length that clears a socket wall and still bites the conduit.
     """
     ends = sum(len(d) for d in directions(p).values()) + 2 * len(ballast_bars(p))  # sockets in use, and the bars' own ends
     counts = part_counts(p)
-    clamps, plugs = 2 * counts.get(CLAMP, 0), counts["foot plug"]
+    clamps = counts.get(CLAMP, 0)
     need = (p.cube - SOCKET_BORE) / 2 + SCREW_BITE
-    return {"ends": ends, "clamps": clamps, "plugs": plugs, "count": ends + clamps + plugs,
+    return {"ends": ends, "clamps": clamps, "count": ends + clamps,
             "length_mm": next(n for n in SCREW_LENGTHS if n >= need)}
 
 
