@@ -210,7 +210,7 @@ new ResizeObserver(() => {
   render();
 }).observe($("view"));
 
-// A faint square post on the floor to the right of the rack, in line with its back wall: feet on its front, centimetres on its side.
+// A faint square post on the floor to the right of the rack, in line with its back wall: both scales on its front face.
 const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
@@ -238,20 +238,28 @@ function rulerLength(extent) {
   return Math.ceil(extent / step - 1e-6) * step;
 }
 
-function drawRuler(left, height) {
+function dashed(from, to) {
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]),
+    new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
+  line.computeLineDistances();
+  return line;
+}
+
+function drawRuler(left, height, from) {
   ruler.clear();
+  // from over the rack to the ruler's far edge, at the top of what the rack holds
+  ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
   const tall = rulerLength(height);
-  const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
+  const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(left, 0, tall / 2);
   const ticks = [];
   // The design's units go on the left edge, the other scale on the right; the middle edge stays blank.
   const metric = $("units").value === "cm";
   const mark = (z, fraction, text, onLeft) => {
-    const length = SIDE * fraction;
-    if (onLeft) ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
-    else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
-    if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
+    const side = onLeft ? -1 : 1, edge = left + side * WIDTH_DEEP / 2;
+    ticks.push(edge, -SIDE / 2, z, edge - side * WIDTH_TICK * (fraction / 0.6), -SIDE / 2, z);
+    if (text) ruler.add(label(text, edge + side * 55, -SIDE / 2, z));
   };
   for (let i = 0; i * INCH <= tall + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
@@ -300,12 +308,8 @@ function drawWidthRuler(from, width, depth) {
   }
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
-  // Dashed from the back of the rack's leftmost face out to zero, since perspective hides that they line up.
-  const zero = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
-    [new THREE.Vector3(from, FRONT_GAP + depth, top), new THREE.Vector3(from, front, top)]),
-  new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
-  zero.computeLineDistances();
-  widthRuler.add(zero);
+  // Dashed from the back of the rack's left and right extremes out to the ruler, since perspective hides where they line up.
+  for (const x of [from, from + width]) widthRuler.add(dashed([x, FRONT_GAP + depth, top], [x, front, top]));
   widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
@@ -360,7 +364,7 @@ async function drawRack(reply) {
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
   const all = box.clone().union(new THREE.Box3().setFromObject(spools)); // the rulers also reach over what the rack holds
   rack.add(spools, drawFloor(box));
-  drawRuler(box.max.x + 320, all.max.z);
+  drawRuler(box.max.x + 320, all.max.z, box.min.x);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
   drawWidthRuler(box.min.x, all.max.x - box.min.x, size.y);
   widthRuler.position.y = box.min.y - FRONT_GAP;
