@@ -263,27 +263,27 @@ const widthRuler = new THREE.Group();
 scene.add(widthRuler);
 const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
 
-const WIDTH_DEEP = 64; // mm front to back of the width ruler
-const WIDTH_HIGH = SIDE / 2; // mm, its thickness
+const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
+const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
 const LABEL_TILT = Math.PI / 6; // of the width ruler's numbers
 
 function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
   const long = Math.ceil((width + 100) / (12 * INCH)) * 12 * INCH;
-  // The vertical ruler's faint body, laid on its side, with the edges drawn so it reads as a block.
-  const shape = new THREE.BoxGeometry(long, WIDTH_DEEP, WIDTH_HIGH);
-  const post = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  // The vertical ruler's faint body as a flat strip, with its edge drawn.
+  const shape = new THREE.PlaneGeometry(long, WIDTH_DEEP);
+  const strip = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   const outline = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0xbcc2cc }));
-  post.position.set(from + long / 2, 0, WIDTH_HIGH / 2);
-  outline.position.copy(post.position);
-  const front = -WIDTH_DEEP / 2, top = WIDTH_HIGH + 0.5;
+  strip.position.set(from + long / 2, 0, 0);
+  outline.position.copy(strip.position);
+  const front = -WIDTH_DEEP / 2, top = 0.5;
   const ticks = [];
-  // Ticks on the top face: the design's units from the near edge, the other scale from the far one. Each number is outside
+  // The design's units from the near edge, the other scale from the far one. Each number is outside
   // its own edge, tilted on a line through its tick: the near ones end at it, the far ones start at it.
   const metric = $("units").value === "cm";
   const mark = (along, fraction, text, near) => {
     const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
-    ticks.push(from + along, edge, top, from + along, edge - side * SIDE * fraction, top);
+    ticks.push(from + along, edge, top, from + along, edge - side * WIDTH_TICK * (fraction / 0.6), top);
     if (text) widthRuler.add(label(text, from + along, edge, top, LABEL_TILT, near ? 1 : 0));
   };
   for (let i = 0; i * INCH <= long; i++) {
@@ -300,7 +300,7 @@ function drawWidthRuler(from, width, depth) {
   new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
   zero.computeLineDistances();
   widthRuler.add(zero);
-  widthRuler.add(post, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+  widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
 // The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
