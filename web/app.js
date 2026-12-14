@@ -215,31 +215,21 @@ const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
-function textTexture(text) {
+// A number as a sprite facing the camera. `turn` tilts it; `anchor` is which part of it sits on (x, y, z):
+// 0.5 its middle, 0 just before its first character, 1 just after its last.
+function label(text, x, y, z, turn = 0, anchor = 0.5) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
   const pen = canvas.getContext("2d");
-  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
-  pen.fillText(text, 128, 32);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = renderer.capabilities.getMaxAnisotropy(); // flat text is seen at a shallow angle
-  return texture;
-}
-
-function label(text, x, y, z) {
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text), transparent: true, opacity: 0.85 }));
+  const align = { 0: "left", 0.5: "center", 1: "right" }[anchor], inset = 20;
+  Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: align, textBaseline: "middle" });
+  pen.fillText(text, { left: inset, center: 128, right: 256 - inset }[align], 32);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85,
+    rotation: turn }));
+  sprite.center.set(anchor, 0.5);
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
-}
-
-// A number painted on a level surface, turned 45 degrees to the x axis.
-function flatLabel(text, x, y, z) {
-  const flat = new THREE.Mesh(new THREE.PlaneGeometry(150, 37.5),
-    new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true, depthWrite: false }));
-  flat.position.set(x, y, z);
-  flat.rotation.z = Math.PI / 4;
-  return flat;
 }
 
 function drawRuler(left, height) {
@@ -275,6 +265,7 @@ const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so b
 
 const WIDTH_DEEP = 64; // mm front to back of the width ruler
 const WIDTH_HIGH = SIDE / 2; // mm, its thickness
+const LABEL_TILT = Math.PI / 6; // of the width ruler's numbers
 
 function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
@@ -287,12 +278,13 @@ function drawWidthRuler(from, width, depth) {
   outline.position.copy(post.position);
   const front = -WIDTH_DEEP / 2, top = WIDTH_HIGH + 0.5;
   const ticks = [];
-  // All on the top face: the design's units from the near edge, the other scale from the far one.
+  // Ticks on the top face: the design's units from the near edge, the other scale from the far one. Each number is outside
+  // its own edge, tilted on a line through its tick: the near ones end at it, the far ones start at it.
   const metric = $("units").value === "cm";
   const mark = (along, fraction, text, near) => {
     const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
     ticks.push(from + along, edge, top, from + along, edge - side * SIDE * fraction, top);
-    if (text) widthRuler.add(flatLabel(text, from + along, side * 8, top));
+    if (text) widthRuler.add(label(text, from + along, edge, top, LABEL_TILT, near ? 1 : 0));
   };
   for (let i = 0; i * INCH <= long; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
