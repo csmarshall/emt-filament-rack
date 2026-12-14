@@ -65,15 +65,12 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
     return trimesh.creation.cylinder(radius=diameter / 2, segment=np.array([start, end]), sections=96)
 
 
-def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float, scale: float = 1.0) -> list[trimesh.Trimesh]:
+def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float) -> list[trimesh.Trimesh]:
     """A modelled M3 thread through the wall of a `bore` socket that ends `wall` from the socket axis.
-
-    `scale` widens it across `out`, which must then be along an axis, without changing the pitch.
     """
     begin = bore / 2 - THREAD_LEAD
     cutters = thread_cutter(np.zeros(3), out, math.ceil(wall - begin + 1))  # whole mm, so holes share one groove
     for cutter in cutters:
-        cutter.apply_scale(np.where(np.abs(out) > 0.5, 1.0, scale))
         cutter.apply_translation(axis + out * begin)
     return cutters
 

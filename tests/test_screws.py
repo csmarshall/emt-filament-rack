@@ -5,6 +5,7 @@ import pytest
 from tests.test_connectors import assert_m3_thread
 from tools import make_hole_picker as picker
 from tools import screws
+from tools.make_test_socket import M3_MAJOR_D
 
 
 def spots(name):
@@ -27,15 +28,12 @@ def test_threads_are_cut_at_the_picks_and_nowhere_else(name):
         middle = axis + out * (opening.bore / 2 + (wall - opening.bore / 2) / 2)
         if spot_key in picks:
             side = np.cross(np.array(opening.direction, float), out)
-            assert_m3_thread(mesh, axis, out, side, opening.bore / 2, wall, screws.scale(out))
+            assert_m3_thread(mesh, axis, out, side, opening.bore / 2, wall)
+            along = np.arange(opening.bore / 2 + 0.5, wall - 0.5, 0.05)
+            outside = axis + np.outer(along, out) + side * (M3_MAJOR_D / 2 + 0.05)
+            assert mesh.contains(outside).all(), (name, spot_key, "wider than an M3 thread")
         else:
             assert mesh.contains([middle])[0], (name, spot_key)
-
-
-def test_only_top_face_holes_are_cut_wider():
-    assert screws.scale(np.array([0.0, 0.0, 1.0])) == pytest.approx((3.2 + screws.TOP_EXTRA) / 3.2)
-    for out in ([1.0, 0, 0], [0, -1.0, 0], [0, 0, -1.0]):
-        assert screws.scale(np.array(out)) == 1.0
 
 
 @pytest.mark.parametrize("name", picker.PARTS)
