@@ -53,7 +53,7 @@ def test_the_connectors_keep_their_m3_holes(parts) -> None:
             assert mesh.volume == pytest.approx(original.volume, rel=1e-6), name  # moved onto the bed, not altered
 
 
-def test_the_3mf_holds_the_parts_and_the_support_settings(tmp_path: Path) -> None:
+def test_the_3mf_has_no_supports_and_the_brim_that_held(tmp_path: Path) -> None:
     out = tmp_path / "plate.3mf"
     plate.build(out)
     with zipfile.ZipFile(out) as z:
@@ -61,10 +61,10 @@ def test_the_3mf_holds_the_parts_and_the_support_settings(tmp_path: Path) -> Non
         objects = z.read("Metadata/model_settings.config").decode()
         project = json.loads(z.read("Metadata/project_settings.config"))
     assert len(re.findall(r"<object id=", model)) == 7
-    assert objects.count('key="enable_support" value="1"') == 6  # the six connectors
-    plug = objects[objects.index('value="foot_plug"'):]
-    assert 'key="enable_support" value="0"' in plug.split("</object>")[0]  # nothing to hold up inside the plug's cavity
-    assert project["enable_support"] == "1" and project["filament_settings_id"][0].startswith("Generic ASA")
+    assert objects.count('key="enable_support" value="0"') == 7
+    assert objects.count('key="brim_object_gap" value="0"') == 7 and objects.count('key="brim_width" value="10"') == 7
+    assert project["brim_use_efc_outline"] == "1" and project["enable_support"] == "0"
+    assert project["filament_settings_id"][0].startswith("Generic ASA")
 
 
 def test_connectors_can_be_printed_with_fewer_walls_and_the_plug_keeps_six(tmp_path: Path) -> None:

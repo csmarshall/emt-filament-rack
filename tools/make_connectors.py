@@ -25,6 +25,8 @@ BORE = 18.2  # picked from the bore coupon; a socket already wider is left as it
 THREAD_LEAD = 2.0  # the thread cut starts this far inside the bore, so it runs clean through the wall
 STOCK_HOLE = 3.48  # the author's side hole
 MARK_SETBACK = 7.0  # the "M3" sits this far from the hole, toward the connector's centre cube
+ARM_AXIS = 13.0  # x and y of the 5-way side sockets' shared centre; the webs are turned about it
+WEB_ROOT = 0.35  # the old webs are cut off this far out from the side sockets, clear of the 26.3 mm top socket
 
 
 def set_screw_holes(mesh: trimesh.Trimesh, socket: connectors.Socket) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -63,10 +65,17 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
     return trimesh.creation.cylinder(radius=diameter / 2, segment=np.array([start, end]), sections=96)
 
 
-def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float) -> list[trimesh.Trimesh]:
-    """A modelled M3 thread through the wall of a `bore` socket that ends `wall` from the socket axis."""
-    start = bore / 2 - THREAD_LEAD
-    return thread_cutter(axis + out * start, out, math.ceil(wall - start + 1))  # whole mm, so holes share one groove
+def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float, scale: float = 1.0) -> list[trimesh.Trimesh]:
+    """A modelled M3 thread through the wall of a `bore` socket that ends `wall` from the socket axis.
+
+    `scale` widens it across `out`, which must then be along an axis, without changing the pitch.
+    """
+    begin = bore / 2 - THREAD_LEAD
+    cutters = thread_cutter(np.zeros(3), out, math.ceil(wall - begin + 1))  # whole mm, so holes share one groove
+    for cutter in cutters:
+        cutter.apply_scale(np.where(np.abs(out) > 0.5, 1.0, scale))
+        cutter.apply_translation(axis + out * begin)
+    return cutters
 
 
 def bore_cutter(profile_source: trimesh.Trimesh, socket: connectors.Socket) -> trimesh.Trimesh:
@@ -78,31 +87,37 @@ def bore_cutter(profile_source: trimesh.Trimesh, socket: connectors.Socket) -> t
     return cutter
 
 
-def screw_mark(opening: connectors.Socket, source: trimesh.Trimesh, axis: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
-    """Engraved "M3" beside a set screw hole, on the face it leaves, readable with the socket mouth up."""
+def screw_mark(opening: connectors.Socket, face: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
+    """Engraved "M3" beside a set screw hole at `face`, readable with the socket mouth up."""
     inward = -np.array(opening.direction, dtype=float)
-    face = axis + out * wall_end(source, axis, out)
     return label("M3", face + inward * MARK_SETBACK, out, tuple(-inward))  # type: ignore[arg-type]
 
 
+def repaired(kind: str, source: trimesh.Trimesh) -> trimesh.Trimesh:
+    """The author's mesh with the 5-way's corner webs put right; every other part is returned as it is.
+
+    Three of the four webs are two pieces, 0.3 mm out of line, with a hairline slot between them that prints as a
+    failure. The fourth is one solid plate, so it is turned into the other three corners.
+    """
+    if kind != "5-way":
+        return source
+    quadrant = trimesh.creation.box(bounds=np.array([[-60, -60, -10], [0, 0, 70]]))
+    good = trimesh.boolean.intersection([source, quadrant], engine="manifold")
+    old = trimesh.creation.box(bounds=np.array([[-60, -60, -10], [-WEB_ROOT, -WEB_ROOT, 70]]))
+    cuts, webs = [], []
+    for turns in (1, 2, 3):
+        turn = trimesh.transformations.rotation_matrix(turns * math.pi / 2, [0, 0, 1], [ARM_AXIS, ARM_AXIS, 0])
+        cuts.append(old.copy().apply_transform(turn))
+        webs.append(good.copy().apply_transform(turn))
+    stripped = trimesh.boolean.difference([source, *cuts], engine="manifold")
+    return trimesh.boolean.union([stripped, *webs], engine="manifold")
+
+
 def build(kind: str, labels: bool = True) -> trimesh.Trimesh:
-    """One modified connector, in the source STL's frame."""
-    source = connectors.load(connectors.FILES[kind])
-    cap, _, _ = coupon.source()
-    plugs, drills, bores, marks = [], [], [], []
-    holes = 0
-    for socket in connectors.kind_sockets(kind):
-        bores.append(bore_cutter(cap, socket))
-        for axis, out in set_screw_holes(source, socket):
-            wall = wall_end(source, axis, out)
-            plugs.append(cylinder(STOCK_HOLE + 0.3, axis + out * (socket.bore / 2 - 0.1), axis + out * wall))
-            drills += screw_cutters(axis, out, socket.bore, wall)
-            holes += 1
-            if labels:
-                marks.append(screw_mark(socket, source, axis, out))
-    log.info("%s: %d sockets, %d set screw holes", kind, len(bores), holes)
-    filled = trimesh.boolean.union([source, *plugs], engine="manifold")
-    return trimesh.boolean.difference([filled, *bores, *drills, *marks], engine="manifold")
+    """One finished connector, in the source STL's frame."""
+    from tools import screws  # it imports this module for the cutters
+
+    return screws.build(kind, labels)
 
 
 def main() -> None:

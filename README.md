@@ -10,7 +10,7 @@ A freestanding filament spool rack built from 1/2" EMT conduit and printed conne
 
 ## Parts
 
-Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printables.com/model/1402250-12-emt-conduit-connectors) (CC BY-SA 4.0), in [`third_party/`](third_party/matttheamateur-emt-connectors/). Print the versions in [`models/connectors/`](models/connectors/), modified to an 18.2 mm bore and modelled M3 threads for the set screws (CC BY-SA 4.0). The [foot plug](models/foot_plug.stl) is our own design. Each one takes a 1/4-20 x 20 mm screw-in insert nut ([Hillman 881673](https://shop.hillmangroup.com/product/screw-in-wood-insert-nut-1420x20mm/01tTU000008Xnx3YAC)) and a metal-stem 1/4-20 leveling foot (not yet chosen).
+Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printables.com/model/1402250-12-emt-conduit-connectors) (CC BY-SA 4.0), in [`third_party/`](third_party/matttheamateur-emt-connectors/). Print the versions in [`models/connectors/`](models/connectors/), modified to an 18.2 mm bore, modelled M3 set screw threads on more than one side of most sockets (use one screw per conduit end, on whichever side suits), and, on the 5-way, three corner braces rebuilt to match the fourth (CC BY-SA 4.0). The threads through a top face are cut 0.3 mm wider, a size not yet proven in print ([`models/hole_picks.json`](models/hole_picks.json) lists the spots). The [foot plug](models/foot_plug.stl) is our own design. Each one takes a 1/4-20 x 20 mm screw-in insert nut ([Hillman 881673](https://shop.hillmangroup.com/product/screw-in-wood-insert-nut-1420x20mm/01tTU000008Xnx3YAC)) and a metal-stem 1/4-20 leveling foot (not yet chosen).
 
 <!-- generated: tables -->
 | Nominal span | Cut length | Qty | Use |
