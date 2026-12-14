@@ -347,7 +347,7 @@ function update() {
     + (kg.ballast_kg ? `, offset by ${kg.ballast_kg.toFixed(1)} kg (${lb(kg.ballast_kg)}) of ballast, ${kg.ballast_percent_of_spools.toFixed(0)}% of the spool weight` : "")
     + `. Fully loaded: ${kg.loaded_kg.toFixed(1)} kg (${lb(kg.loaded_kg)}).`;
   const s = reply.screws;
-  $("screws").textContent = `M3 set screws: ${s.count}, one per EMT socket (${s.ends} conduit ends, ${s.clamps} sliding clamp rails), `
+  $("screws").textContent = `M3 cap head screws: ${s.count}, one per EMT socket (${s.ends} conduit ends, ${s.clamps} sliding clamp rails), `
     + `M3 × ${s.length_mm} mm; buy about ${s.buy} with 10% spare.`;
   const { full, half } = reply.capacity;
   $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
