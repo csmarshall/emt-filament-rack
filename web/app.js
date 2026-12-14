@@ -253,6 +253,36 @@ function drawRuler(left, height) {
   ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
+// A second post lying on the floor in front of the rack, zero at its left side: the same scales along its top, for width.
+const widthRuler = new THREE.Group();
+scene.add(widthRuler);
+const FRONT_GAP = 250; // mm from the front of the rack to the width ruler
+
+function drawWidthRuler(from, width) {
+  widthRuler.clear();
+  const long = Math.ceil((width + 100) / (12 * INCH)) * 12 * INCH;
+  const post = new THREE.Mesh(new THREE.BoxGeometry(long, SIDE, SIDE),
+    new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  post.position.set(from + long / 2, 0, SIDE / 2);
+  const ticks = [];
+  // The design's units go on the near edge, the other scale on the far one.
+  const metric = $("units").value === "cm";
+  const mark = (along, fraction, text, near) => {
+    const y = near ? -SIDE / 2 : SIDE / 2;
+    ticks.push(from + along, y, SIDE, from + along, y - Math.sign(y) * SIDE * fraction, SIDE);
+    if (text) widthRuler.add(label(text, from + along, near ? y - 45 : y + 45, SIDE));
+  };
+  for (let i = 0; i * INCH <= long; i++) {
+    mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
+  }
+  for (let cm = 5; cm * 10 <= long; cm += 5) {
+    mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  widthRuler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+}
+
 // The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
 function drawFloor(box) {
   const points = [box.min.y + SIDE / 2, box.max.y - SIDE / 2].flatMap((y) => [
@@ -304,6 +334,8 @@ async function drawRack(reply) {
   rack.add(spools, drawFloor(box));
   drawRuler(box.max.x + 320, box.max.z);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
+  drawWidthRuler(box.min.x, size.x);
+  widthRuler.position.y = box.min.y - FRONT_GAP;
   const key = size.toArray().map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
     framed = key;
