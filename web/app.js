@@ -253,7 +253,7 @@ function drawRuler(left, height) {
   ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
-// A second post lying on the floor in front of the rack, zero at its left side: the same scales along its top, for width.
+// A second post lying on the floor in front of the rack, zero at its left side: the same scales on its front face, for width.
 const widthRuler = new THREE.Group();
 scene.add(widthRuler);
 const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
@@ -265,12 +265,12 @@ function drawWidthRuler(from, width, depth) {
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(from + long / 2, 0, SIDE / 2);
   const ticks = [];
-  // The design's units go on the near edge, the other scale on the far one.
+  // The design's units hang from the top edge, the other scale stands on the bottom one; the middle stays blank.
   const metric = $("units").value === "cm";
-  const mark = (along, fraction, text, near) => {
-    const y = near ? -SIDE / 2 : SIDE / 2;
-    ticks.push(from + along, y, SIDE, from + along, y - Math.sign(y) * SIDE * fraction, SIDE);
-    if (text) widthRuler.add(label(text, from + along, near ? y - 45 : y + 45, SIDE, Math.PI / 4));
+  const mark = (along, fraction, text, top) => {
+    const edge = top ? SIDE : 0;
+    ticks.push(from + along, -SIDE / 2, edge, from + along, -SIDE / 2, edge + (top ? -1 : 1) * SIDE * fraction);
+    if (text) widthRuler.add(label(text, from + along, -SIDE / 2, top ? SIDE + 45 : -45, Math.PI / 4));
   };
   for (let i = 0; i * INCH <= long; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
@@ -336,6 +336,7 @@ async function drawRack(reply) {
     mesh.position.set(...block.centre);
     spools.add(mesh);
   }
+  rack.updateMatrixWorld(true); // the connectors are placed by matrix, which a bounding box does not apply by itself
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
   rack.add(spools, drawFloor(box));
   drawRuler(box.max.x + 320, box.max.z);
