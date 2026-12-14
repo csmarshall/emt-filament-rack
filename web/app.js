@@ -215,13 +215,13 @@ const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
-function label(text, x, y, z) {
+function label(text, x, y, z, turn = 0) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
   const pen = canvas.getContext("2d");
   Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
   pen.fillText(text, 128, 32);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85, rotation: turn }));
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
@@ -256,7 +256,7 @@ function drawRuler(left, height) {
 // A second post lying on the floor in front of the rack, zero at its left side: the same scales along its top, for width.
 const widthRuler = new THREE.Group();
 scene.add(widthRuler);
-const FRONT_GAP = 250; // mm from the front of the rack to the width ruler
+const FRONT_GAP = 30; // mm from the front of the rack to the width ruler: any further and perspective shifts its zero
 
 function drawWidthRuler(from, width) {
   widthRuler.clear();
@@ -265,12 +265,12 @@ function drawWidthRuler(from, width) {
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(from + long / 2, 0, SIDE / 2);
   const ticks = [];
-  // The design's units go on the near edge, the other scale on the far one.
+  // The design's units go on the near edge, the other scale on the far one; both rows of numbers sit in front, clear of the rack.
   const metric = $("units").value === "cm";
   const mark = (along, fraction, text, near) => {
     const y = near ? -SIDE / 2 : SIDE / 2;
     ticks.push(from + along, y, SIDE, from + along, y - Math.sign(y) * SIDE * fraction, SIDE);
-    if (text) widthRuler.add(label(text, from + along, near ? y - 45 : y + 45, SIDE));
+    if (text) widthRuler.add(label(text, from + along, -SIDE / 2 - (near ? 45 : 115), SIDE, Math.PI / 4));
   };
   for (let i = 0; i * INCH <= long; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
