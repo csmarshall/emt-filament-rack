@@ -256,21 +256,21 @@ function drawRuler(left, height) {
 // A second post lying on the floor in front of the rack, zero at its left side: the same scales along its top, for width.
 const widthRuler = new THREE.Group();
 scene.add(widthRuler);
-const FRONT_GAP = 30; // mm from the front of the rack to the width ruler: any further and perspective shifts its zero
+const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
 
-function drawWidthRuler(from, width) {
+function drawWidthRuler(from, width, depth) {
   widthRuler.clear();
   const long = Math.ceil((width + 100) / (12 * INCH)) * 12 * INCH;
   const post = new THREE.Mesh(new THREE.BoxGeometry(long, SIDE, SIDE),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(from + long / 2, 0, SIDE / 2);
   const ticks = [];
-  // The design's units go on the near edge, the other scale on the far one; both rows of numbers sit in front, clear of the rack.
+  // The design's units go on the near edge, the other scale on the far one.
   const metric = $("units").value === "cm";
   const mark = (along, fraction, text, near) => {
     const y = near ? -SIDE / 2 : SIDE / 2;
     ticks.push(from + along, y, SIDE, from + along, y - Math.sign(y) * SIDE * fraction, SIDE);
-    if (text) widthRuler.add(label(text, from + along, -SIDE / 2 - (near ? 45 : 115), SIDE, Math.PI / 4));
+    if (text) widthRuler.add(label(text, from + along, near ? y - 45 : y + 45, SIDE, Math.PI / 4));
   };
   for (let i = 0; i * INCH <= long; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
@@ -280,6 +280,12 @@ function drawWidthRuler(from, width) {
   }
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  // Dashed from the back of the rack's leftmost face out to zero, since perspective hides that they line up.
+  const zero = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+    [new THREE.Vector3(from, FRONT_GAP + depth, SIDE), new THREE.Vector3(from, -SIDE / 2, SIDE)]),
+  new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
+  zero.computeLineDistances();
+  widthRuler.add(zero);
   widthRuler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
@@ -334,7 +340,7 @@ async function drawRack(reply) {
   rack.add(spools, drawFloor(box));
   drawRuler(box.max.x + 320, box.max.z);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
-  drawWidthRuler(box.min.x, size.x);
+  drawWidthRuler(box.min.x, size.x, size.y);
   widthRuler.position.y = box.min.y - FRONT_GAP;
   const key = size.toArray().map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
