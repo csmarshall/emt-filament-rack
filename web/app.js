@@ -200,7 +200,30 @@ scene.add(rack, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.4));
 const stls = new Map();
 let framed = "";
 
-function render() { renderer.render(scene, camera); }
+// The width ruler's numbers lie along the line running back from their tick to the rack, as that line looks on screen
+// from here: the near ones on the far side of the tick from the rack, the others on the rack's side of it.
+function alignWidthLabels() {
+  camera.updateMatrixWorld();
+  widthRuler.updateMatrixWorld();
+  const { clientWidth: w, clientHeight: h } = renderer.domElement;
+  for (const sprite of widthRuler.children) {
+    if (sprite.userData.near === undefined) continue;
+    const tick = sprite.getWorldPosition(new THREE.Vector3()), back = tick.clone().add(new THREE.Vector3(0, 100, 0));
+    tick.project(camera);
+    back.project(camera);
+    let dx = (back.x - tick.x) * w, dy = (back.y - tick.y) * h;
+    const flipped = dx < 0; // keep the text reading left to right
+    if (flipped) [dx, dy] = [-dx, -dy];
+    const endsAtTick = sprite.userData.near !== flipped;
+    sprite.material.rotation = Math.atan2(dy, dx);
+    sprite.center.x = 0.5 + (endsAtTick ? 1 : -1) * sprite.userData.reach / 256; // 256 is the label canvas's width
+  }
+}
+
+function render() {
+  alignWidthLabels();
+  renderer.render(scene, camera);
+}
 controls.addEventListener("change", render);
 new ResizeObserver(() => {
   const { clientWidth: w, clientHeight: h } = $("view");
@@ -210,11 +233,12 @@ new ResizeObserver(() => {
   render();
 }).observe($("view"));
 
-// A faint square post on the floor to the right of the rack, in line with its back wall: feet on its front, centimetres on its side.
+// A faint square post on the floor to the right of the rack, in line with its back wall: both scales on its front face.
 const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
+// A number as a sprite facing the camera, centred on (x, y, z).
 function label(text, x, y, z) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
@@ -222,35 +246,92 @@ function label(text, x, y, z) {
   Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
   pen.fillText(text, 128, 32);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  sprite.userData.reach = pen.measureText(text).width / 2 + 20; // from its middle to just past either end, in canvas pixels
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
 }
 
-function drawRuler(left, height) {
+// Both rulers stop at the first numbered mark of the design's units at or past what they measure: whole feet, or half metres.
+function rulerLength(extent) {
+  const step = $("units").value === "cm" ? 500 : 12 * INCH;
+  return Math.ceil(extent / step - 1e-6) * step;
+}
+
+function dashed(from, to) {
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]),
+    new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
+  line.computeLineDistances();
+  return line;
+}
+
+function drawRuler(left, height, from) {
   ruler.clear();
-  const tall = Math.ceil((height + 100) / (12 * INCH)) * 12 * INCH;
-  const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
+  // from over the rack to the ruler's far edge, at the top of what the rack holds
+  ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
+  const tall = rulerLength(height);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(left, 0, tall / 2);
   const ticks = [];
   // The design's units go on the left edge, the other scale on the right; the middle edge stays blank.
   const metric = $("units").value === "cm";
   const mark = (z, fraction, text, onLeft) => {
-    const length = SIDE * fraction;
-    if (onLeft) ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
-    else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
-    if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
+    const side = onLeft ? -1 : 1, edge = left + side * WIDTH_DEEP / 2;
+    ticks.push(edge, -SIDE / 2, z, edge - side * WIDTH_TICK * (fraction / 0.6), -SIDE / 2, z);
+    if (text) ruler.add(label(text, edge + side * 55, -SIDE / 2, z));
   };
-  for (let i = 0; i * INCH <= tall; i++) {
+  for (let i = 0; i * INCH <= tall + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
   }
-  for (let cm = 5; cm * 10 <= tall; cm += 5) {
+  for (let cm = 5; cm * 10 <= tall + 0.01; cm += 5) {
     mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
   }
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
   ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+}
+
+// A second post lying on the floor in front of the rack, zero at its left side: the same scales on its front face, for width.
+const widthRuler = new THREE.Group();
+scene.add(widthRuler);
+const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
+
+const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
+const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
+
+function drawWidthRuler(from, width, depth) {
+  widthRuler.clear();
+  const long = rulerLength(width);
+  // The vertical ruler's faint body as a flat strip, with its edge drawn.
+  const shape = new THREE.PlaneGeometry(long, WIDTH_DEEP);
+  const strip = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0xbcc2cc }));
+  strip.position.set(from + long / 2, 0, 0);
+  outline.position.copy(strip.position);
+  const front = -WIDTH_DEEP / 2, top = 0.5;
+  const ticks = [];
+  // The design's units from the near edge, the other scale from the far one. alignWidthLabels sets each number beside its tick.
+  const metric = $("units").value === "cm";
+  const mark = (along, fraction, text, near) => {
+    const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
+    ticks.push(from + along, edge, top, from + along, edge - side * WIDTH_TICK * (fraction / 0.6), top);
+    if (!text) return;
+    const number = label(text, from + along, edge, top);
+    number.userData.near = near;
+    widthRuler.add(number);
+  };
+  for (let i = 0; i * INCH <= long + 0.01; i++) {
+    mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
+  }
+  for (let cm = 5; cm * 10 <= long + 0.01; cm += 5) {
+    mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  // Dashed from the back of the rack's left and right extremes out to the ruler, since perspective hides where they line up.
+  for (const x of [from, from + width]) widthRuler.add(dashed([x, FRONT_GAP + depth, top], [x, front, top]));
+  widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
 // The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
@@ -300,14 +381,20 @@ async function drawRack(reply) {
     mesh.position.set(...block.centre);
     spools.add(mesh);
   }
+  rack.updateMatrixWorld(true); // the connectors are placed by matrix, which a bounding box does not apply by itself
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const all = box.clone().union(new THREE.Box3().setFromObject(spools)); // the rulers also reach over what the rack holds
   rack.add(spools, drawFloor(box));
-  drawRuler(box.max.x + 320, box.max.z);
+  drawRuler(box.max.x + 320, all.max.z, box.min.x);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
-  const key = size.toArray().map(Math.round).join();
+  drawWidthRuler(box.min.x, all.max.x - box.min.x, size.y);
+  widthRuler.position.y = box.min.y - FRONT_GAP;
+  const reach = rulerLength(all.max.z); // the view takes in the whole of the vertical ruler
+  const key = [...size.toArray(), reach].map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
     framed = key;
-    const far = Math.max(size.x, size.z) * 2.4;
+    const far = Math.max(size.x, reach) * 2.4;
+    centre.z = reach / 2;
     camera.position.set(centre.x + far * 0.45, centre.y - far, centre.z + far * 0.2);
     controls.target.copy(centre);
     controls.update();

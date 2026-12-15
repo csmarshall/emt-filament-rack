@@ -137,7 +137,12 @@ def _blocks(p: Params) -> list[dict]:
 
 
 def _spools(p: Params, diameters: list) -> list[dict]:
-    shelves = [("full", p.depth, p.pitch)] + ([("half", p.half, p.half_post)] if any(level.kind == "half" for level in p.levels) else [])
+    """The side views: every spool size on every kind of shelf, the small size only when there are half shelves."""
+    shelves = [("full", p.depth, p.pitch)]
+    if any(level.kind == "half" for level in p.levels):
+        shelves.append(("half", p.half, p.half_post))
+    else:
+        diameters = diameters[:1]
     return [{"shelf": name, "diameter": d, "rail_spacing": depth, "pitch": pitch, "fit": model.spool_fit(float(d), depth, pitch)}
             for name, depth, pitch in shelves for d in diameters]
 

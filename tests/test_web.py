@@ -50,7 +50,9 @@ def test_spools() -> None:
     assert fit is not None and round(fit["above_rail_centres"], 1) == 62.6
     assert spool_fit(160, small, 304.8) is not None
     reply = json.loads(web.build(request(), PARTS))
-    assert [(s["shelf"], s["diameter"], s["fit"] is None) for s in reply["spools"]] == [("full", 200, False), ("full", 160, True)]
+    assert [(s["shelf"], s["diameter"], s["fit"] is None) for s in reply["spools"]] == [("full", 200, False)]  # no half shelves, no small spool
+    halves = json.loads(web.build(request(levels=[FULL, FULL, {"kind": "half"}, {"kind": "half"}]), PARTS))["spools"]
+    assert [(s["shelf"], s["diameter"]) for s in halves] == [("full", 200), ("full", 160), ("half", 200), ("half", 160)]
 
 
 @pytest.mark.parametrize(("tall", "after"), [((2, 2, 1), (2, 2, 2, 1)), ((1, 2, 2), (1, 2, 2, 2)), ((2, 1), (2, 1, 1))])
