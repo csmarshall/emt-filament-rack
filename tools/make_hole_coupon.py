@@ -38,12 +38,12 @@ def bar(axis: str) -> trimesh.Trimesh:
     for n, text in enumerate(names):
         along = PITCH * (n + 0.5)
         if axis == "z":
-            start, out, face, up = np.array([along, 5.0, 0.0]), np.array([0, 0, 1.0]), np.array([along, 13.0, DEPTH]), (0, 1.0, 0)
+            start, out, face, up = np.array([along, 5.0, 0.0]), np.array([0, 0, 1.0]), np.array([along, 13.0, DEPTH]), (0.0, 1.0, 0.0)
             start[2] = -1.0
         elif axis == "y":
-            start, out, face, up = np.array([along, -1.0, 5.0]), np.array([0, 1.0, 0]), np.array([along, 0.0, 13.0]), (0, 0, 1.0)
+            start, out, face, up = np.array([along, -1.0, 5.0]), np.array([0, 1.0, 0]), np.array([along, 0.0, 13.0]), (0.0, 0.0, 1.0)
         else:
-            start, out, face, up = np.array([-1.0, along, 5.0]), np.array([1.0, 0, 0]), np.array([0.0, along, 13.0]), (0, 0, 1.0)
+            start, out, face, up = np.array([-1.0, along, 5.0]), np.array([1.0, 0, 0]), np.array([0.0, along, 13.0]), (0.0, 0.0, 1.0)
         if text == "T":
             cuts += thread_cutter(start, out, DEPTH + 2)
         else:
