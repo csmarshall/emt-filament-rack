@@ -43,7 +43,6 @@ def test_without_ballast_nothing_changes() -> None:
 @pytest.mark.parametrize("bad", [
     {"raised": False},
     {"bay_width": 15.0 * INCH},  # a 15.625" block is longer than the bay is wide
-    {"depth": 7.0 * INCH},  # and a 7.625" block is wider than the bay is deep
     {"block_height": 20.0 * INCH},  # taller than the opening under the first shelf
     {"bay_width": 15.0 * INCH, "block_length": 12 * INCH, "block_width": 9 * INCH, "depth": 12 * INCH},  # bars hit the corner connectors
     {"block_width": 2.0 * INCH}])  # bars closer together than a clamp is long
@@ -53,9 +52,12 @@ def test_a_ballast_that_does_not_fit_is_refused(bad: dict) -> None:
         Params(**(base | bad))
 
 
-def test_the_default_depth_cannot_take_a_standard_block_and_says_how_much_more_it_needs() -> None:
-    reply = build(depth=6.0)
-    assert 'cinder block is 7.63" wide' in reply["error"] and 'at least 6.60"' in reply["error"]
+def test_the_block_may_overhang_the_depth() -> None:
+    """It rests across the two front-to-back bars and on the sliding clamps' flat tops, so the depth only sets the overhang."""
+    reply = build(depth=6.0)  # 7.72" deep centre to centre against a 7.625" block: well inside the frame, still refused before
+    assert "error" not in reply and len(reply["ballast"]["blocks"]) == 2
+    assert "error" not in build(depth=3.0)  # a shallow rack: the block overhangs front and back
+    Params(ballast=True, depth=3.0 * INCH + 26)
 
 
 @pytest.mark.parametrize(("changes", "text"), [
