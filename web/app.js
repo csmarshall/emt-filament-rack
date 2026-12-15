@@ -258,6 +258,36 @@ function rulerLength(extent) {
   return Math.ceil(extent / step - 1e-6) * step;
 }
 
+// A size rounded up to a whole inch (or centimetre), with "~" when that changed it, and the same in feet and inches (or metres).
+function sizeText(mm) {
+  const metric = $("units").value === "cm", unit = metric ? 10 : INCH;
+  const exact = mm / unit, whole = Math.ceil(exact - 0.005); // a size that shows as whole is not rounded up again
+  const about = Math.abs(whole - exact) < 0.005 ? "" : "~";
+  if (metric) return [`${whole} cm${about}`, ` (${(whole / 100).toFixed(2)} m)`];
+  return [`${whole.toFixed(1)}"${about}`, ` (${Math.floor(whole / 12)}' ${whole % 12}")`];
+}
+
+// A measured size, larger and fainter than the ruler's numbers and drawn over whatever is behind it, its second part at
+// three quarters of the size. `left` puts the text's left end on the point instead of its middle; `up` is how far up the
+// text's canvas the point sits.
+function sizeLabel(mm, x, y, z, left, up) {
+  const [main, after] = sizeText(mm);
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: 512, height: 64 });
+  const pen = canvas.getContext("2d");
+  Object.assign(pen, { fillStyle: "#334", textBaseline: "alphabetic" });
+  const fonts = ["44px system-ui", "33px system-ui"];
+  const widths = [main, after].map((text, i) => { pen.font = fonts[i]; return pen.measureText(text).width; });
+  let at = (512 - widths[0] - widths[1]) / 2;
+  [main, after].forEach((text, i) => { pen.font = fonts[i]; pen.fillText(text, at, 47); at += widths[i]; });
+  const figure = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.5, depthTest: false }));
+  figure.renderOrder = 1;
+  figure.center.set(left ? (512 - widths[0] - widths[1]) / 2 / 512 : 0.5, up);
+  figure.position.set(x, y, z);
+  figure.scale.set(250 * 1.5, 31 * 1.5, 1);
+  return figure;
+}
+
 function dashed(from, to) {
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]),
     new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
@@ -265,10 +295,11 @@ function dashed(from, to) {
   return line;
 }
 
-function drawRuler(left, height, from) {
+function drawRuler(left, height, from, rackRight) {
   ruler.clear();
   // from over the rack to the ruler's far edge, at the top of what the rack holds
   ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
+  ruler.add(sizeLabel(height, (rackRight + left) / 2, -SIDE / 2, height, false, 0.1)); // sitting on that line
   const tall = rulerLength(height);
   const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -298,6 +329,7 @@ scene.add(widthRuler);
 const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
 
 const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
+const WIDTH_FIGURE = 220; // mm in front of the ruler for the written width
 const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
 
 function drawWidthRuler(from, width, depth) {
@@ -330,7 +362,10 @@ function drawWidthRuler(from, width, depth) {
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
   // Dashed from the back of the rack's left and right extremes out to the ruler, since perspective hides where they line up.
-  for (const x of [from, from + width]) widthRuler.add(dashed([x, FRONT_GAP + depth, top], [x, front, top]));
+  // The right-hand line runs on past the ruler's numbers, so the width can be written at its end, clear of the rest.
+  const beyond = front - WIDTH_FIGURE;
+  widthRuler.add(dashed([from, FRONT_GAP + depth, top], [from, front, top]), dashed([from + width, FRONT_GAP + depth, top], [from + width, beyond, top]));
+  widthRuler.add(sizeLabel(width, from + width + 20, beyond, top, true, 0.5));
   widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
@@ -385,7 +420,7 @@ async function drawRack(reply) {
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
   const all = box.clone().union(new THREE.Box3().setFromObject(spools)); // the rulers also reach over what the rack holds
   rack.add(spools, drawFloor(box));
-  drawRuler(box.max.x + 320, all.max.z, box.min.x);
+  drawRuler(box.max.x + 320, all.max.z, box.min.x, all.max.x);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
   drawWidthRuler(box.min.x, all.max.x - box.min.x, size.y);
   widthRuler.position.y = box.min.y - FRONT_GAP;
