@@ -37,8 +37,17 @@ def test_threads_are_cut_at_the_picks_and_nowhere_else(name):
 
 
 @pytest.mark.parametrize("name", picker.PARTS)
-def test_every_screw_hole_is_marked_m3(name):
+def test_each_part_is_marked_m3_once(name):
     plain, marked = screws.build(name, labels=False), screws.build(name)
-    holes = len(screws.picks()[name])
-    assert holes * 3 < plain.volume - marked.volume < holes * 40
+    assert 3 < plain.volume - marked.volume < 40  # one "M3", whatever the number of holes
     assert marked.is_watertight and len(marked.split()) == 1
+
+
+@pytest.mark.parametrize("name", ["tee", "elbow", "sliding clamp"])
+def test_the_mark_goes_on_the_flat_top_of_a_part_that_has_one(name):
+    assert screws.marked(name).endswith(":0,0,1")
+
+
+@pytest.mark.parametrize("name", picker.PARTS)
+def test_the_marked_hole_is_one_of_the_picks(name):
+    assert screws.marked(name) in screws.picks()[name]

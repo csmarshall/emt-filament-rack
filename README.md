@@ -33,6 +33,7 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 
 ## Assembly
 
+- **Every set screw hole is M3 (0.5 mm pitch), threaded in the print.** Each printed connector and clamp has "M3" engraved beside one hole only, so you can still tell what fits years later. Use an M3 × 5 mm cap head screw, one per socket that takes conduit.
 - Bottom frame: a full rectangle. Screw an insert nut, narrow end first, into each foot plug from the collar end until it stops (its end then sits 0.5 mm inside the collar face), press the plug up into each of the six bottom sockets, and thread a foot into the insert. If a plug is loose, an M3 set screw in the connector's hole keeps it in.
 - Below the top level, 4-way tees go at the four corners (vertical pair, one width rail, one depth rail) and 5-ways at the two middle posts (vertical pair, two width rails, one depth rail).
 - On the top level, 3-ways go at the corners and 4-way tees at the middle posts, so no socket is left open. Rotating a part covers every position, so nothing is mirrored.
