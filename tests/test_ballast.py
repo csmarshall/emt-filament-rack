@@ -43,24 +43,42 @@ def test_without_ballast_nothing_changes() -> None:
 @pytest.mark.parametrize("bad", [
     {"raised": False},
     {"bay_width": 15.0 * INCH},  # a 15.625" block is longer than the bay is wide
-    {"depth": 7.0 * INCH},  # and a 7.625" block is wider than the bay is deep
     {"block_height": 20.0 * INCH},  # taller than the opening under the first shelf
     {"bay_width": 15.0 * INCH, "block_length": 12 * INCH, "block_width": 9 * INCH, "depth": 12 * INCH},  # bars hit the corner connectors
-    {"block_width": 2.0 * INCH}])  # bars closer together than a clamp is long
+    {"block_width": 2.0 * INCH},  # bars closer together than a clamp is long
+    {"bay_width": 16.0 * INCH},  # a 15.625" block reaches the corner posts and connectors
+    {"block_length": 8.0 * INCH}])  # barely longer than wide: the bars would sit at the block's edges, not under it
 def test_a_ballast_that_does_not_fit_is_refused(bad: dict) -> None:
     base = {"ballast": True, "depth": DEEP * INCH + 26}
     with pytest.raises(ValueError):
         Params(**(base | bad))
 
 
-def test_the_default_depth_cannot_take_a_standard_block_and_says_how_much_more_it_needs() -> None:
-    reply = build(depth=6.0)
-    assert 'cinder block is 7.63" wide' in reply["error"] and 'at least 6.60"' in reply["error"]
+def test_the_block_may_overhang_the_depth() -> None:
+    """It rests across the two front-to-back bars and on the sliding clamps' flat tops, so the depth only sets the overhang."""
+    reply = build(depth=6.0)  # 7.02" deep centre to centre against a 7.625" block: 0.3" over front and back, refused before
+    assert "error" not in reply and len(reply["ballast"]["blocks"]) == 2
+    assert "error" not in build(depth=3.0)  # a shallow rack: the block overhangs front and back
+    assert len(model.ballast_bars(Params(ballast=True, depth=3.0 * INCH + 26))) == 4
+
+
+@pytest.mark.parametrize(("depth", "rests_on"), [(6.0, "clamps"), (6.7, "clamps"), (12.0, "bars")])
+def test_the_block_is_drawn_on_what_holds_it(depth: float, rests_on: str) -> None:
+    """Over the clamps (when it reaches the front and back rails) it sits on their flat tops; otherwise on the bars."""
+    p = Params(bays=1, ballast=True, depth=depth * INCH + 26)
+    (block,) = web._blocks(p)
+    bottom = block["centre"][2] - p.block_height / 2
+    assert bottom == pytest.approx(p.level_z(0) + (p.cube / 2 if rests_on == "clamps" else p.conduit_od / 2))
+    xs = sorted(bar.x for bar in model.ballast_bars(p))
+    half = block["size"][0] / 2
+    assert block["centre"][0] - half < xs[0] and xs[-1] < block["centre"][0] + half  # both bars under the block
 
 
 @pytest.mark.parametrize(("changes", "text"), [
     ({"raised": False}, "raised off the ground"),
     ({"long": 13.0}, 'cinder block is 15.63" long'),
+    ({"long": 15.0}, 'make long at least 15.63"'),  # the posts' connectors need the block clear of them
+    ({"block_length": 8.0}, "under the block"),
     ({"block_height": 30.0}, "tall"),
     ({"block_length": 12, "block_width": 9, "long": 13.0, "depth": 10.0}, "corner connectors")])
 def test_the_page_says_why_a_ballast_is_refused(changes: dict, text: str) -> None:

@@ -92,10 +92,10 @@ class Params:
             raise ValueError("a ballast shelf needs the raised bottom frame: unraised, that frame is a spool shelf")
         if not all(math.isfinite(v) and v > 0 for v in (self.block_length, self.block_width, self.block_height)):
             raise ValueError("the cinder block sizes must be above zero")
-        if self.block_length > self.bay_width:
-            raise ValueError(f"a {self.block_length:g} mm block is longer than the {self.bay_width:g} mm bay is wide")
-        if self.block_width > self.depth:
-            raise ValueError(f"a {self.block_width:g} mm block is wider than the {self.depth:g} mm bay is deep")
+        if self.block_length > self.bay_width - self.cube:  # it lies across the bay and must clear the posts' connectors
+            raise ValueError(f"a {self.block_length:g} mm block does not fit between the corner connectors of a {self.bay_width:g} mm bay")
+        if self.block_length < self.block_width + self.conduit_od:  # the bars sit a block width apart, under the block
+            raise ValueError("the block must be longer than wide by a conduit's width, or the bars are not under it")
         if self.block_height > self.cut(self.leg):
             raise ValueError(f"a {self.block_height:g} mm block is taller than the {self.cut(self.leg):g} mm opening under the first shelf")
         if self.block_width < 2 * arm:

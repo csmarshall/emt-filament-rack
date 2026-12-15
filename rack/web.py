@@ -61,13 +61,13 @@ def _check_ballast(request: dict, span) -> None:
     cube = Params.cube
     arm = cube / 2 + Params.socket_depth
     length, width, height = (_positive(request, k, 1) * INCH for k in ("block_length", "block_width", "block_height"))
-    bay, depth, leg = span("long"), span("depth"), span("long") - cube
+    bay, leg = span("long"), span("long") - cube  # no depth check: the block may overhang front and back (#48)
     if not request.get("raised", True):
         raise ValueError("The ballast shelf needs 'raised off the ground' ticked: unraised, the bottom frame is a spool shelf")
-    if length > bay:
-        raise ValueError(f"The cinder block is {say(length)} long but the bay is only {say(bay)} wide: make long at least {say(length - cube)}")
-    if width > depth:
-        raise ValueError(f"The cinder block is {say(width)} wide but the bay is only {say(depth)} deep: make medium (depth rail) at least {say(width - cube)}")
+    if length > bay - cube:  # the block lies across the bay and must clear the posts' corner connectors
+        raise ValueError(f"The cinder block is {say(length)} long but the bay is only {say(bay)} wide: make long at least {say(length)}")
+    if length < width + Params.conduit_od:
+        raise ValueError(f"The cinder block must be longer than it is wide (by {say(Params.conduit_od)}): the cross members sit a block width apart, under the block")
     if height > leg:
         raise ValueError(f"The cinder block is {say(height)} tall but the opening under the first shelf is {say(leg)}: make long at least {say(height)}")
     if width < 2 * arm:
@@ -128,10 +128,14 @@ def _pipes(p: Params) -> list[dict]:
 
 
 def _blocks(p: Params) -> list[dict]:
-    """The cinder blocks resting across each bay's two bars, in mm."""
+    """The cinder blocks resting across each bay's two bars, in mm.
+
+    A block that reaches the front and back rails rests on the sliding clamps' flat tops there, a little above the bars.
+    """
     if not p.ballast:
         return []
-    top = p.level_z(0) + p.conduit_od / 2  # the bars' upper surface
+    over_clamps = p.block_width / 2 >= p.depth / 2 - p.cube / 2
+    top = p.level_z(0) + (p.cube / 2 if over_clamps else p.conduit_od / 2)
     return [{"centre": [bay * p.bay_width + p.bay_width / 2, p.depth / 2, top + p.block_height / 2],
              "size": [p.block_length, p.block_width, p.block_height]} for bay in range(p.bays)]
 
