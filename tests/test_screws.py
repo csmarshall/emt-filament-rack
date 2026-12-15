@@ -24,6 +24,7 @@ def test_only_holes_across_the_layers_print_sideways():
     """Parts print in their source frame, so a hole prints sideways exactly when it has no vertical component."""
     assert mc.prints_sideways(np.array([1.0, 0, 0])) and mc.prints_sideways(np.array([0, -1.0, 0]))
     assert not mc.prints_sideways(np.array([0, 0, 1.0]))
+    assert mc.prints_sideways(np.array([1.0, 0, 1e-12]))  # float noise from a transform is still sideways
 
 
 def spots(name):
@@ -33,7 +34,7 @@ def spots(name):
 
 
 @pytest.mark.parametrize("name", picker.PARTS)
-def test_threads_are_cut_at_the_picks_and_nowhere_else(name):
+def test_holes_are_cut_at_the_picks_and_nowhere_else(name):
     picks = set(screws.picks()[name])
     blank, openings, found = spots(name)
     assert picks and picks <= set(found)

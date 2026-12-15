@@ -1,7 +1,7 @@
 """M3 hole size coupon for the Snapmaker U1: plain holes of several sizes plus the current modelled thread, in each orientation.
 
 Three bars with a 13 mm hole length, as on the connectors: holes straight up, holes along Y and holes along X.
-Each hole is engraved with its diameter in mm; "T" is the modelled thread the connectors have now. Try an M3 screw in each.
+Each hole is engraved with its diameter in mm; "T" is the modelled thread the connectors use where a hole prints upright (sideways holes are self-tap, #46). Try an M3 screw in each.
 
 Usage: uv run python -m tools.make_hole_coupon [--out FILE]
 """

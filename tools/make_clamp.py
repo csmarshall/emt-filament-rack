@@ -1,7 +1,7 @@
 """The sliding clamp: a sleeve that slides along a rail, with one socket at right angles to it.
 
 Modified from emt_5_inch_through_tee.stl by matttheamateur, CC BY-SA 4.0 (see third_party/). The through bore is
-opened to THROUGH_BORE, the socket to the connectors' bore, and M3 threads are cut where models/hole_picks.json says.
+opened to THROUGH_BORE, the socket to the connectors' bore, and M3 set screw holes are cut where models/hole_picks.json says.
 
 Usage: uv run python -m tools.make_clamp [--out FILE]
 """

@@ -70,7 +70,7 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
 
 def prints_sideways(out: np.ndarray) -> bool:
     """Whether a hole facing `out` runs across the print layers. Parts print in their source frame (z up)."""
-    return bool(out[2] == 0)
+    return bool(abs(out[2]) < 1e-6)
 
 
 def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float) -> list[trimesh.Trimesh]:
