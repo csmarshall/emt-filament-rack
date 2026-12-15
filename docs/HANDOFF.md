@@ -10,7 +10,7 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 |---|---|---|---|
 | Connector bore | 18.00 mm | measured | From the STLs, not from prints. |
 | Modified connector bore | 18.20 mm | measured | Picked from a printed 15 mm coupon: 18.1 snug, 18.2 a little looser. `models/connectors/`. |
-| Set screws | M3, modelled thread | partly tried | Side-wall threads worked in print; top-face ones printed undersized at the normal size. |
+| Set screws | M3: modelled thread where the hole prints upright, plain 2.6 mm self-tap hole where it prints sideways | partly tried | A hole size coupon showed the slicer fills a sideways M3 thread (0.4 mm nozzle), so sideways holes are self-tapped (#46). 2.6 mm is a starting size: one sideways coupon bar held at about 2.75 mm, another with identical gcode did not. |
 | 5-way single socket bore | 18.30 mm | measured | Looser than the rest; it takes the depth rail. An earlier reading was 18.39 mm. |
 | Socket depth | 26.0 mm (5-way single 26.3) | measured | From the STLs. |
 | Centre cube | 26 mm | measured | The tests check the seat position in the placed meshes. |
@@ -39,7 +39,7 @@ Labels: **measured** (from files or objects), **calculated** (derived from other
 3. Press fit: whether 18.35 mm ribs grip without splitting the connector is untested; tune `RIB_TIP_D`.
 4. A retaining screw through the connector goes into the 2.6 mm wall outside the insert thread; check it clears.
 5. Does the friction fit work at all in ASA-CF on the U1? ASA and CF change shrinkage; the author's fit was PETG.
-6. Set screws: print `models/connectors/`, where the author's 3.48 mm side holes are filled and modelled M3 threads are cut at the spots in `models/hole_picks.json` (chosen with `tools/make_hole_picker.py`).
+6. Set screws: print `models/connectors/`, where the author's 3.48 mm side holes are filled and M3 holes are cut at the spots in `models/hole_picks.json` (a modelled thread where the hole prints upright, a 2.6 mm self-tap hole where it prints sideways) (chosen with `tools/make_hole_picker.py`).
 7. Cross-bracing: not designed.
 8. Strength of the horizontal sockets under shelf load: not analysed.
 9. Print settings for ASA-CF: not verified. The one shipped 3MF is a test plate on the stock Generic ASA profile, checked by slicing only.

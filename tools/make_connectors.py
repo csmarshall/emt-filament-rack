@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "models" / "connectors"
 BORE = 18.2  # picked from the bore coupon; a socket already wider is left as it is
 THREAD_LEAD = 2.0  # the thread cut starts this far inside the bore, so it runs clean through the wall
+# Plain hole for a sideways M3 set screw to tap itself. Measured, not derivable: one coupon bar held at the ~2.75 mm
+# that printed for the modelled thread, a second with the same gcode did not, so this starts smaller for margin (#46).
+SELF_TAP_D = 2.6
 STOCK_HOLE = 3.48  # the author's side hole
 MARK_SETBACK = 7.0  # the "M3" sits this far from the hole, toward the connector's centre cube
 ARM_AXIS = 13.0  # x and y of the 5-way side sockets' shared centre; the webs are turned about it
@@ -65,11 +68,22 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
     return trimesh.creation.cylinder(radius=diameter / 2, segment=np.array([start, end]), sections=96)
 
 
+def prints_sideways(out: np.ndarray) -> bool:
+    """Whether a hole facing `out` runs across the print layers. Parts print in their source frame (z up)."""
+    return bool(out[2] == 0)
+
+
 def screw_cutters(axis: np.ndarray, out: np.ndarray, bore: float, wall: float) -> list[trimesh.Trimesh]:
-    """A modelled M3 thread through the wall of a `bore` socket that ends `wall` from the socket axis.
+    """An M3 hole through the wall of a `bore` socket that ends `wall` from the socket axis.
+
+    A hole that prints upright gets a modelled thread. One that prints sideways gets a plain SELF_TAP_D hole for
+    the screw to cut its own thread: with a 0.4 mm nozzle the slicer fills a sideways M3 groove (#46).
     """
     begin = bore / 2 - THREAD_LEAD
-    cutters = thread_cutter(np.zeros(3), out, math.ceil(wall - begin + 1))  # whole mm, so holes share one groove
+    length = math.ceil(wall - begin + 1)  # whole mm, so threaded holes share one groove
+    if prints_sideways(out):
+        return [cylinder(SELF_TAP_D, axis + out * begin, axis + out * (begin + length))]
+    cutters = thread_cutter(np.zeros(3), out, length)
     for cutter in cutters:
         cutter.apply_translation(axis + out * begin)
     return cutters
