@@ -100,7 +100,11 @@ def build(out: Path, profiles: Path, have: int, max_cm3: float, preview: Path | 
     items = [name for name, n in wanted(have).items() for _ in range(n)]
     sizes = [(meshes[n].extents[0], meshes[n].extents[1], meshes[n].volume / 1000) for n in items]
     plates = pack(sizes, max_cm3)
-    objects, build_items, settings, instances, names = [], [], [], [], []
+    objects: list[str] = []
+    build_items: list[str] = []
+    settings: list[str] = []
+    instances: list[list[int]] = []
+    names: list[list[str]] = []
     number = 0
     counts: dict[str, int] = {}
     for plate_index, placed in enumerate(plates):
