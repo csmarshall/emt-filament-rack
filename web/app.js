@@ -258,13 +258,15 @@ function rulerLength(extent) {
   return Math.ceil(extent / step - 1e-6) * step;
 }
 
-// A measured size, larger and fainter than the ruler's numbers. `anchor` puts the text's left end (0) or middle (0.5) on the point.
-function sizeLabel(text, x, y, z, anchor) {
+// A measured size, larger and fainter than the ruler's numbers, drawn over whatever is behind it. `left` puts the text's
+// left end on the point instead of its middle; `up` is how far up the text's canvas the point sits.
+function sizeLabel(text, x, y, z, left, up) {
   const figure = label(text, x, y, z);
-  figure.scale.multiplyScalar(2);
-  figure.material.opacity = 0.55;
-  figure.material.depthTest = false; // never hidden behind the rack or what is on it
-  figure.center.set(anchor === 0 ? 0.5 - figure.userData.reach / 256 : 0.5, 0);
+  figure.scale.multiplyScalar(1.5);
+  figure.material.opacity = 0.5;
+  figure.material.depthTest = false;
+  figure.renderOrder = 1;
+  figure.center.set(left ? 0.5 - figure.userData.reach / 256 : 0.5, up);
   return figure;
 }
 
@@ -279,7 +281,7 @@ function drawRuler(left, height, from, rackRight) {
   ruler.clear();
   // from over the rack to the ruler's far edge, at the top of what the rack holds
   ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
-  ruler.add(sizeLabel(show(height), (rackRight + left) / 2, -SIDE / 2, height + 15, 0.5)); // just above that line
+  ruler.add(sizeLabel(show(height), (rackRight + left) / 2, -SIDE / 2, height, false, 0.1)); // sitting on that line
   const tall = rulerLength(height);
   const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -309,6 +311,7 @@ scene.add(widthRuler);
 const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
 
 const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
+const WIDTH_FIGURE = 220; // mm in front of the ruler for the written width
 const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
 
 function drawWidthRuler(from, width, depth) {
@@ -341,8 +344,10 @@ function drawWidthRuler(from, width, depth) {
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
   // Dashed from the back of the rack's left and right extremes out to the ruler, since perspective hides where they line up.
-  for (const x of [from, from + width]) widthRuler.add(dashed([x, FRONT_GAP + depth, top], [x, front, top]));
-  widthRuler.add(sizeLabel(show(width), from + width + 20, FRONT_GAP * 0.75, top, 0)); // outboard of the right-hand line
+  // The right-hand line runs on past the ruler's numbers, so the width can be written at its end, clear of the rest.
+  const beyond = front - WIDTH_FIGURE;
+  widthRuler.add(dashed([from, FRONT_GAP + depth, top], [from, front, top]), dashed([from + width, FRONT_GAP + depth, top], [from + width, beyond, top]));
+  widthRuler.add(sizeLabel(show(width), from + width + 20, beyond, top, true, 0.5));
   widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
