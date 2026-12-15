@@ -258,15 +258,33 @@ function rulerLength(extent) {
   return Math.ceil(extent / step - 1e-6) * step;
 }
 
-// A measured size, larger and fainter than the ruler's numbers, drawn over whatever is behind it. `left` puts the text's
-// left end on the point instead of its middle; `up` is how far up the text's canvas the point sits.
-function sizeLabel(text, x, y, z, left, up) {
-  const figure = label(text, x, y, z);
-  figure.scale.multiplyScalar(1.5);
-  figure.material.opacity = 0.5;
-  figure.material.depthTest = false;
+// A size rounded up to a whole inch (or centimetre), with "~" when that changed it, and the same in feet and inches (or metres).
+function sizeText(mm) {
+  const metric = $("units").value === "cm", unit = metric ? 10 : INCH;
+  const exact = mm / unit, whole = Math.ceil(exact - 0.005); // a size that shows as whole is not rounded up again
+  const about = Math.abs(whole - exact) < 0.005 ? "" : "~";
+  if (metric) return [`${whole} cm${about}`, ` (${(whole / 100).toFixed(2)} m)`];
+  return [`${whole.toFixed(1)}"${about}`, ` (${Math.floor(whole / 12)}' ${whole % 12}")`];
+}
+
+// A measured size, larger and fainter than the ruler's numbers and drawn over whatever is behind it, its second part at
+// three quarters of the size. `left` puts the text's left end on the point instead of its middle; `up` is how far up the
+// text's canvas the point sits.
+function sizeLabel(mm, x, y, z, left, up) {
+  const [main, after] = sizeText(mm);
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: 512, height: 64 });
+  const pen = canvas.getContext("2d");
+  Object.assign(pen, { fillStyle: "#334", textBaseline: "alphabetic" });
+  const fonts = ["44px system-ui", "33px system-ui"];
+  const widths = [main, after].map((text, i) => { pen.font = fonts[i]; return pen.measureText(text).width; });
+  let at = (512 - widths[0] - widths[1]) / 2;
+  [main, after].forEach((text, i) => { pen.font = fonts[i]; pen.fillText(text, at, 47); at += widths[i]; });
+  const figure = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.5, depthTest: false }));
   figure.renderOrder = 1;
-  figure.center.set(left ? 0.5 - figure.userData.reach / 256 : 0.5, up);
+  figure.center.set(left ? (512 - widths[0] - widths[1]) / 2 / 512 : 0.5, up);
+  figure.position.set(x, y, z);
+  figure.scale.set(250 * 1.5, 31 * 1.5, 1);
   return figure;
 }
 
@@ -281,7 +299,7 @@ function drawRuler(left, height, from, rackRight) {
   ruler.clear();
   // from over the rack to the ruler's far edge, at the top of what the rack holds
   ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
-  ruler.add(sizeLabel(show(height), (rackRight + left) / 2, -SIDE / 2, height, false, 0.1)); // sitting on that line
+  ruler.add(sizeLabel(height, (rackRight + left) / 2, -SIDE / 2, height, false, 0.1)); // sitting on that line
   const tall = rulerLength(height);
   const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -347,7 +365,7 @@ function drawWidthRuler(from, width, depth) {
   // The right-hand line runs on past the ruler's numbers, so the width can be written at its end, clear of the rest.
   const beyond = front - WIDTH_FIGURE;
   widthRuler.add(dashed([from, FRONT_GAP + depth, top], [from, front, top]), dashed([from + width, FRONT_GAP + depth, top], [from + width, beyond, top]));
-  widthRuler.add(sizeLabel(show(width), from + width + 20, beyond, top, true, 0.5));
+  widthRuler.add(sizeLabel(width, from + width + 20, beyond, top, true, 0.5));
   widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
