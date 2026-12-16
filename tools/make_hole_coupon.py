@@ -1,7 +1,7 @@
 """M3 hole size coupon for the Snapmaker U1: plain holes of several sizes plus the current modelled thread, in each orientation.
 
 Three bars with a 13 mm hole length, as on the connectors: holes straight up, holes along Y and holes along X.
-Each hole is engraved with its diameter in mm; "T" is the modelled thread the connectors have now. Try an M3 screw in each.
+Each hole is engraved with its diameter in mm; "T" is the modelled thread the connectors use where a hole prints upright (sideways holes are self-tap, #46). Try an M3 screw in each.
 
 Usage: uv run python -m tools.make_hole_coupon [--out FILE]
 """
@@ -38,12 +38,12 @@ def bar(axis: str) -> trimesh.Trimesh:
     for n, text in enumerate(names):
         along = PITCH * (n + 0.5)
         if axis == "z":
-            start, out, face, up = np.array([along, 5.0, 0.0]), np.array([0, 0, 1.0]), np.array([along, 13.0, DEPTH]), (0, 1.0, 0)
+            start, out, face, up = np.array([along, 5.0, 0.0]), np.array([0, 0, 1.0]), np.array([along, 13.0, DEPTH]), (0.0, 1.0, 0.0)
             start[2] = -1.0
         elif axis == "y":
-            start, out, face, up = np.array([along, -1.0, 5.0]), np.array([0, 1.0, 0]), np.array([along, 0.0, 13.0]), (0, 0, 1.0)
+            start, out, face, up = np.array([along, -1.0, 5.0]), np.array([0, 1.0, 0]), np.array([along, 0.0, 13.0]), (0.0, 0.0, 1.0)
         else:
-            start, out, face, up = np.array([-1.0, along, 5.0]), np.array([1.0, 0, 0]), np.array([0.0, along, 13.0]), (0, 0, 1.0)
+            start, out, face, up = np.array([-1.0, along, 5.0]), np.array([1.0, 0, 0]), np.array([0.0, along, 13.0]), (0.0, 0.0, 1.0)
         if text == "T":
             cuts += thread_cutter(start, out, DEPTH + 2)
         else:

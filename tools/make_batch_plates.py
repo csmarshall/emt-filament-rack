@@ -4,7 +4,7 @@ Counts come from the rack model (default rack), less what the test plate already
 Parts keep their orientation (no tilting), sit 22 mm apart so 10 mm brims never touch, and a plate stops filling at
 `--max-cm3` of part volume to keep each print near 12 hours.
 
-Usage: uv run python -m tools.make_batch_plates [--out FILE] [--preview PNG] [--have N]
+Usage: uv run python -m tools.make_batch_plates [--out FILE] [--preview PNG] [--have N] [--count "PART=N" ...]
 """
 import argparse
 import json
@@ -89,15 +89,18 @@ def origin(index: int, count: int) -> tuple[float, float]:
     return (index % cols) * BED * (1 + LOGICAL_GAP), -(index // cols) * BED * (1 + LOGICAL_GAP)
 
 
-def wanted(have: int) -> dict[str, int]:
-    """Parts still to print: the rack's counts less `have` of each already made (never below zero)."""
-    return {name: max(0, n - have) for name, n in part_counts(Params()).items() if n - have > 0}
+def wanted(have: int, counts: dict[str, int] | None = None) -> dict[str, int]:
+    """Parts still to print: the rack's counts less `have` of each already made, with `counts` overriding any part."""
+    left = {name: n - have for name, n in part_counts(Params()).items()} | (counts or {})
+    return {name: n for name, n in left.items() if n > 0}
 
 
-def build(out: Path, profiles: Path, have: int, max_cm3: float, preview: Path | None = None) -> list[list[str]]:
+def build(out: Path, profiles: Path, have: int, max_cm3: float, preview: Path | None = None,
+          set_counts: dict[str, int] | None = None) -> list[list[str]]:
     """Write the project; returns the part names on each plate."""
-    meshes = {name: load(name) for name in wanted(have)}
-    items = [name for name, n in wanted(have).items() for _ in range(n)]
+    todo = wanted(have, set_counts)
+    meshes = {name: load(name) for name in todo}
+    items = [name for name, n in todo.items() for _ in range(n)]
     sizes = [(meshes[n].extents[0], meshes[n].extents[1], meshes[n].volume / 1000) for n in items]
     plates = pack(sizes, max_cm3)
     objects: list[str] = []
@@ -183,11 +186,19 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--preview", type=Path, help="write a picture of the plates")
     ap.add_argument("--have", type=int, default=1, help="of each part already printed (default 1: the test plate)")
+    ap.add_argument("--count", action="append", default=[], metavar="PART=N",
+                    help='print exactly N of a part, e.g. --count "foot plug=4" (repeatable)')
     ap.add_argument("--max-cm3", type=float, default=MAX_CM3, help="part volume per plate")
     ap.add_argument("--log-level", help="DEBUG, INFO, ... (default: LOG_LEVEL or INFO)")
     args = ap.parse_args()
     rack_log.setup(args.log_level)
-    build(args.out, args.profiles, args.have, args.max_cm3, args.preview)
+    set_counts = {}
+    for spec in args.count:
+        name, _, n = spec.rpartition("=")
+        if name not in STL:
+            ap.error(f"--count: unknown part {name!r}; one of {', '.join(STL)}")
+        set_counts[name] = int(n)
+    build(args.out, args.profiles, args.have, args.max_cm3, args.preview, set_counts)
 
 
 if __name__ == "__main__":

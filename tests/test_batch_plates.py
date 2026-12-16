@@ -5,6 +5,11 @@ def test_wanted_is_the_rack_less_the_test_plate():
     assert batch.wanted(1) == {"3-way": 3, "4-way tee": 17, "5-way": 7, "foot plug": 5}
 
 
+def test_a_count_can_be_set_per_part():
+    assert batch.wanted(1, {"foot plug": 4}) == {"3-way": 3, "4-way tee": 17, "5-way": 7, "foot plug": 4}
+    assert "foot plug" not in batch.wanted(1, {"foot plug": 0})
+
+
 def test_pack_keeps_every_part_on_the_bed_and_apart():
     sizes = [(78.0, 78.0, 80.0)] * 5 + [(78.0, 52.0, 68.0)] * 9
     plates = batch.pack(sizes)

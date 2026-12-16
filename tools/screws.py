@@ -1,4 +1,4 @@
-"""The finished connectors and clamp: the repaired, bored blank with an M3 thread at each picked spot, one marked "M3".
+"""The finished connectors and clamp: the repaired, bored blank with an M3 hole at each picked spot (threaded, or self-tap where it prints sideways), one marked "M3".
 
 The picks come from the page tools/make_hole_picker.py writes, saved as models/hole_picks.json.
 """
