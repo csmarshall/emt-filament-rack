@@ -8,6 +8,8 @@ const INCH = 25.4, CUBE_IN = 26 / INCH, ROD_MM = 17.93;
 const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
 // Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
 const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
+const BLOCK_OPACITY = 0.2; // the ballast block's fill: faint enough that the bars and clamps under it show
+const BLOCK_DEFAULTS ={ block_length: 15.625, block_width: 7.625, block_height: 7.625 }; // inches, a nominal 8 x 8 x 16 block
 const SPOOL_DEFAULTS = { big: 200, little: 160, bigw: 70, littlew: 55 }; // mm, exact so the default link stays empty
 // The colour of each printed part in the 3D view; the parts table shows the same colour beside its name.
 const COLOURS = { "3-way": 0x35d06a, "4-way tee": 0xff8a2b, "5-way": 0x3d8bff, tee: 0xb85cff, elbow: 0xff4d5e,
@@ -25,7 +27,7 @@ function el(tag, text, attrs = {}) {
 }
 
 // Every typed length is shown in the chosen unit; the rules get inches, the drawing millimetres.
-const LENGTHS = ["stick", "long", "level_height", "half_level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
+const LENGTHS = ["block_length", "block_width", "block_height", "stick", "long", "level_height", "half_level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches, id = "") => (inches * perInch()).toFixed(id === "kerf" ? 3 : 2);
 const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
@@ -61,6 +63,8 @@ function pageState() {
     half_level_height: posts.split() ? inches("half_level_height") : null,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"),
     emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"),
+    ballast: $("ballast").checked, block_length: inches("block_length"), block_width: inches("block_width"), block_height: inches("block_height"),
+    block_kg: typed("block_kg"), spool_kg: [typed("kg_big"), typed("kg_little")],
     spools: [mm("big"), mm("little")], spool_widths: [mm("bigw"), mm("littlew")], levels };
 }
 
@@ -72,6 +76,11 @@ function applyState(state) {
   if (state.half_level_height !== null) setInches("half_level_height", state.half_level_height);
   $("emt_weight").value = state.emt_kg_per_m;
   $("fill").value = state.fill_percent;
+  $("ballast").checked = state.ballast;
+  for (const id of Object.keys(BLOCK_DEFAULTS)) setInches(id, state[id]);
+  $("block_kg").value = state.block_kg;
+  $("kg_big").value = state.spool_kg[0];
+  $("kg_little").value = state.spool_kg[1];
   setInches("kerf", state.kerf);
   setInches("stick", state.stick);
   ["big", "little"].forEach((id, i) => setInches(id, state.spools[i] / INCH));
@@ -192,7 +201,30 @@ scene.add(rack, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.4));
 const stls = new Map();
 let framed = "";
 
-function render() { renderer.render(scene, camera); }
+// The width ruler's numbers lie along the line running back from their tick to the rack, as that line looks on screen
+// from here: the near ones on the far side of the tick from the rack, the others on the rack's side of it.
+function alignWidthLabels() {
+  camera.updateMatrixWorld();
+  widthRuler.updateMatrixWorld();
+  const { clientWidth: w, clientHeight: h } = renderer.domElement;
+  for (const sprite of widthRuler.children) {
+    if (sprite.userData.near === undefined) continue;
+    const tick = sprite.getWorldPosition(new THREE.Vector3()), back = tick.clone().add(new THREE.Vector3(0, 100, 0));
+    tick.project(camera);
+    back.project(camera);
+    let dx = (back.x - tick.x) * w, dy = (back.y - tick.y) * h;
+    const flipped = dx < 0; // keep the text reading left to right
+    if (flipped) [dx, dy] = [-dx, -dy];
+    const endsAtTick = sprite.userData.near !== flipped;
+    sprite.material.rotation = Math.atan2(dy, dx);
+    sprite.center.x = 0.5 + (endsAtTick ? 1 : -1) * sprite.userData.reach / 256; // 256 is the label canvas's width
+  }
+}
+
+function render() {
+  alignWidthLabels();
+  renderer.render(scene, camera);
+}
 controls.addEventListener("change", render);
 new ResizeObserver(() => {
   const { clientWidth: w, clientHeight: h } = $("view");
@@ -202,11 +234,12 @@ new ResizeObserver(() => {
   render();
 }).observe($("view"));
 
-// A faint square post on the floor to the right of the rack, in line with its back wall: feet on its front, centimetres on its side.
+// A faint square post on the floor to the right of the rack, in line with its back wall: both scales on its front face.
 const ruler = new THREE.Group();
 scene.add(ruler);
 const SIDE = 26; // mm, the same cross-section as a connector
 
+// A number as a sprite facing the camera, centred on (x, y, z).
 function label(text, x, y, z) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: 256, height: 64 });
@@ -214,35 +247,127 @@ function label(text, x, y, z) {
   Object.assign(pen, { font: "44px system-ui", fillStyle: "#334", textAlign: "center", textBaseline: "middle" });
   pen.fillText(text, 128, 32);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 }));
+  sprite.userData.reach = pen.measureText(text).width / 2 + 20; // from its middle to just past either end, in canvas pixels
   sprite.position.set(x, y, z);
   sprite.scale.set(125, 31, 1);
   return sprite;
 }
 
-function drawRuler(left, height) {
+// Both rulers stop at the first numbered mark of the design's units at or past what they measure: whole feet, or half metres.
+function rulerLength(extent) {
+  const step = $("units").value === "cm" ? 500 : 12 * INCH;
+  return Math.ceil(extent / step - 1e-6) * step;
+}
+
+// A size rounded up to a whole inch (or centimetre), with "~" when that changed it, and the same in feet and inches (or metres).
+function sizeText(mm) {
+  const metric = $("units").value === "cm", unit = metric ? 10 : INCH;
+  const exact = mm / unit, whole = Math.ceil(exact - 0.005); // a size that shows as whole is not rounded up again
+  const about = Math.abs(whole - exact) < 0.005 ? "" : "~";
+  if (metric) return [`${whole} cm${about}`, ` (${(whole / 100).toFixed(2)} m)`];
+  return [`${whole.toFixed(1)}"${about}`, ` (${Math.floor(whole / 12)}' ${whole % 12}")`];
+}
+
+// A measured size, larger and fainter than the ruler's numbers and drawn over whatever is behind it, its second part at
+// three quarters of the size. `left` puts the text's left end on the point instead of its middle; `up` is how far up the
+// text's canvas the point sits.
+function sizeLabel(mm, x, y, z, left, up) {
+  const [main, after] = sizeText(mm);
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: 512, height: 64 });
+  const pen = canvas.getContext("2d");
+  Object.assign(pen, { fillStyle: "#334", textBaseline: "alphabetic" });
+  const fonts = ["44px system-ui", "33px system-ui"];
+  const widths = [main, after].map((text, i) => { pen.font = fonts[i]; return pen.measureText(text).width; });
+  let at = (512 - widths[0] - widths[1]) / 2;
+  [main, after].forEach((text, i) => { pen.font = fonts[i]; pen.fillText(text, at, 47); at += widths[i]; });
+  const figure = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.5, depthTest: false }));
+  figure.renderOrder = 1;
+  figure.center.set(left ? (512 - widths[0] - widths[1]) / 2 / 512 : 0.5, up);
+  figure.position.set(x, y, z);
+  figure.scale.set(250 * 1.5, 31 * 1.5, 1);
+  return figure;
+}
+
+function dashed(from, to) {
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]),
+    new THREE.LineDashedMaterial({ color: 0x223344, dashSize: 18, gapSize: 12 }));
+  line.computeLineDistances();
+  return line;
+}
+
+function drawRuler(left, height, from, rackRight) {
   ruler.clear();
-  const tall = Math.ceil((height + 100) / (12 * INCH)) * 12 * INCH;
-  const post = new THREE.Mesh(new THREE.BoxGeometry(SIDE, SIDE, tall),
+  // from over the rack to the ruler's far edge, at the top of what the rack holds
+  ruler.add(dashed([from, -SIDE / 2, height], [left + WIDTH_DEEP / 2, -SIDE / 2, height]));
+  ruler.add(sizeLabel(height, (rackRight + left) / 2, -SIDE / 2, height, false, 0.1)); // sitting on that line
+  const tall = rulerLength(height);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(WIDTH_DEEP, SIDE, tall),
     new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
   post.position.set(left, 0, tall / 2);
   const ticks = [];
   // The design's units go on the left edge, the other scale on the right; the middle edge stays blank.
   const metric = $("units").value === "cm";
   const mark = (z, fraction, text, onLeft) => {
-    const length = SIDE * fraction;
-    if (onLeft) ticks.push(left - SIDE / 2, -SIDE / 2, z, left - SIDE / 2 + length, -SIDE / 2, z);
-    else ticks.push(left + SIDE / 2, SIDE / 2, z, left + SIDE / 2, SIDE / 2 - length, z);
-    if (text) ruler.add(label(text, onLeft ? left - 62 : left + SIDE / 2 + 68, onLeft ? -SIDE / 2 : SIDE / 2, z));
+    const side = onLeft ? -1 : 1, edge = left + side * WIDTH_DEEP / 2;
+    ticks.push(edge, -SIDE / 2, z, edge - side * WIDTH_TICK * (fraction / 0.6), -SIDE / 2, z);
+    if (text) ruler.add(label(text, edge + side * 55, -SIDE / 2, z));
   };
-  for (let i = 0; i * INCH <= tall; i++) {
+  for (let i = 0; i * INCH <= tall + 0.01; i++) {
     mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
   }
-  for (let cm = 5; cm * 10 <= tall; cm += 5) {
+  for (let cm = 5; cm * 10 <= tall + 0.01; cm += 5) {
     mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
   }
   const lines = new THREE.BufferGeometry();
   lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
   ruler.add(post, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
+}
+
+// A second post lying on the floor in front of the rack, zero at its left side: the same scales on its front face, for width.
+const widthRuler = new THREE.Group();
+scene.add(widthRuler);
+const FRONT_GAP = 230; // mm from the front of the rack to the width ruler, so both rows of numbers show clear of it
+
+const WIDTH_DEEP = 32; // mm front to back of the width ruler, which lies flat on the ground
+const WIDTH_FIGURE = 220; // mm in front of the ruler for the written width
+const WIDTH_TICK = 0.4 * WIDTH_DEEP; // the longest tick: two facing ones leave a fifth of the width clear between them
+
+function drawWidthRuler(from, width, depth) {
+  widthRuler.clear();
+  const long = rulerLength(width);
+  // The vertical ruler's faint body as a flat strip, with its edge drawn.
+  const shape = new THREE.PlaneGeometry(long, WIDTH_DEEP);
+  const strip = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xdde1e6, transparent: true, opacity: 0.25, depthWrite: false }));
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0xbcc2cc }));
+  strip.position.set(from + long / 2, 0, 0);
+  outline.position.copy(strip.position);
+  const front = -WIDTH_DEEP / 2, top = 0.5;
+  const ticks = [];
+  // The design's units from the near edge, the other scale from the far one. alignWidthLabels sets each number beside its tick.
+  const metric = $("units").value === "cm";
+  const mark = (along, fraction, text, near) => {
+    const side = near ? -1 : 1, edge = side * WIDTH_DEEP / 2;
+    ticks.push(from + along, edge, top, from + along, edge - side * WIDTH_TICK * (fraction / 0.6), top);
+    if (!text) return;
+    const number = label(text, from + along, edge, top);
+    number.userData.near = near;
+    widthRuler.add(number);
+  };
+  for (let i = 0; i * INCH <= long + 0.01; i++) {
+    mark(i * INCH, i % 12 === 0 ? 0.6 : i % 6 === 0 ? 0.4 : 0.2, i && i % 12 === 0 ? `${i / 12} ft` : "", !metric);
+  }
+  for (let cm = 5; cm * 10 <= long + 0.01; cm += 5) {
+    mark(cm * 10, cm % 50 === 0 ? 0.6 : cm % 10 === 0 ? 0.4 : 0.2, cm % 50 === 0 ? `${cm} cm` : "", metric);
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+  // Dashed from the back of the rack's left and right extremes out to the ruler, since perspective hides where they line up.
+  // The right-hand line runs on past the ruler's numbers, so the width can be written at its end, clear of the rest.
+  const beyond = front - WIDTH_FIGURE;
+  widthRuler.add(dashed([from, FRONT_GAP + depth, top], [from, front, top]), dashed([from + width, FRONT_GAP + depth, top], [from + width, beyond, top]));
+  widthRuler.add(sizeLabel(width, from + width + 20, beyond, top, true, 0.5));
+  widthRuler.add(strip, outline, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.85 })));
 }
 
 // The floor under the feet: a light line along the back wall and one along the front, running on to the ruler.
@@ -286,14 +411,31 @@ async function drawRack(reply) {
     mesh.position.set(...spool.centre);
     spools.add(mesh);
   }
+  // Cinder blocks resting across each bay's two bars: faint, with outlined edges, so the bars and clamps show through.
+  // A block that does not fit is still drawn, in red; the shelf is built either way (#52).
+  const misfit = reply.ballast.misfits.length > 0;
+  for (const block of reply.ballast.blocks) {
+    const box = new THREE.BoxGeometry(...block.size);
+    const mesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: misfit ? 0xe05060 : 0x9aa0a6, transparent: true,
+      opacity: BLOCK_OPACITY, depthWrite: false }));
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: misfit ? 0xc0182b : 0x3a3f47 })));
+    mesh.position.set(...block.centre);
+    spools.add(mesh);
+  }
+  rack.updateMatrixWorld(true); // the connectors are placed by matrix, which a bounding box does not apply by itself
   const box = new THREE.Box3().setFromObject(rack), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const all = box.clone().union(new THREE.Box3().setFromObject(spools)); // the rulers also reach over what the rack holds
   rack.add(spools, drawFloor(box));
-  drawRuler(box.max.x + 320, box.max.z);
+  drawRuler(box.max.x + 320, all.max.z, box.min.x, all.max.x);
   ruler.position.y = box.max.y - SIDE / 2; // in line with the back wall of the rack
-  const key = size.toArray().map(Math.round).join();
+  drawWidthRuler(box.min.x, all.max.x - box.min.x, size.y);
+  widthRuler.position.y = box.min.y - FRONT_GAP;
+  const reach = rulerLength(all.max.z); // the view takes in the whole of the vertical ruler
+  const key = [...size.toArray(), reach].map(Math.round).join();
   if (key !== framed) { // only re-aim when the rack changes size, so a chosen view survives other edits
     framed = key;
-    const far = Math.max(size.x, size.z) * 2.4;
+    const far = Math.max(size.x, reach) * 2.4;
+    centre.z = reach / 2;
     camera.position.set(centre.x + far * 0.45, centre.y - far, centre.z + far * 0.2);
     controls.target.copy(centre);
     controls.update();
@@ -307,26 +449,37 @@ function update() {
   drawEditor();
   for (const id of [...Object.keys(DEFAULTS), "half_level_height"]) {
     const value = inches(id);
-    $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
+    // Imperial is approximate: the 26 mm cube is 1.024", so a round cut never gives a round centre-to-centre (#53)
+    const centres = $("units").value === "cm" ? show((value + CUBE_IN) * INCH) : `~${show((value + CUBE_IN) * INCH, 1)}`;
+    $(id).nextElementSibling.textContent = value === null ? "" : `${centres} c-c`;
   }
-  const request = { emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"), half_level_height: posts.split() ? inches("half_level_height") : null, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
+  const request = { emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"), ballast: $("ballast").checked,
+    block_length: inches("block_length"), block_width: inches("block_width"), block_height: inches("block_height"),
+    block_kg: typed("block_kg"), spool_kg: [typed("kg_big"), typed("kg_little")], half_level_height: posts.split() ? inches("half_level_height") : null, ...Object.fromEntries(Object.keys(DEFAULTS).map((id) => [id, inches(id)])), bays: typed("bays"), levels,
     raised: $("raised").checked, tube_cutter: $("tube_cutter").checked, kerf: inches("kerf"), stick: inches("stick"), spools: ["big", "little"].map((id) => inches(id) && inches(id) * INCH),
     spool_widths: ["bigw", "littlew"].map((id) => inches(id) && inches(id) * INCH), unit: $("units").value };
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
+  $("error").textContent = reply.ballast.misfits.join(" "); // drawn anyway, the block in red
   updateLink();
   sheet = reply.sheet_md;
   // Under a quarter of a stick left over means little margin for a miscut.
-  const left = reply.sticks.length - reply.sticks_used;
-  const spare = el(left < 0.25 ? "b" : "span", `${left.toFixed(2)} of a stick spare`, { className: left < 0.25 ? "short" : "" });
+  const short = reply.spare.percent < 25;
+  const spare = el(short ? "b" : "span", `${reply.spare.text} spare - ${reply.spare.percent}% of a stick`, { className: short ? "short" : "" });
   $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
     spare, `), ${reply.waste_note}.`);
   const { length_mm: l, width_mm: w, height_mm: h } = reply.footprint, kg = reply.weight;
   const lb = (x) => `${(x * 2.20462).toFixed(0)} lb`;
   $("footprint").textContent = `${show(l)} long × ${show(w)} deep × ${show(h)} high (the rack alone: leveling feet and spool overhang not included). `
     + `Estimated weight, empty: ${kg.total_kg.toFixed(1)} kg (${lb(kg.total_kg)}): conduit ${kg.conduit_kg.toFixed(1)} kg, printed parts `
-    + `${kg.printed_kg.toFixed(1)} kg (ASA at 1.07 g/cm³, ${typed("fill")}% solid).`;
+    + `${kg.printed_kg.toFixed(1)} kg (ASA at 1.07 g/cm³, ${typed("fill")}% solid). `
+    + `Load: up to ${kg.spools_kg.toFixed(1)} kg (${lb(kg.spools_kg)}) of spools`
+    + (kg.ballast_kg ? `, offset by ${kg.ballast_kg.toFixed(1)} kg (${lb(kg.ballast_kg)}) of ballast, ${kg.ballast_percent_of_spools.toFixed(0)}% of the spool weight` : "")
+    + `. Fully loaded: ${kg.loaded_kg.toFixed(1)} kg (${lb(kg.loaded_kg)}).`;
+  const s = reply.screws;
+  $("screws").textContent = `M3 cap head screws: ${s.count}, one per EMT socket (${s.ends} conduit ends, ${s.clamps} sliding clamp rails), `
+    + `M3 × ${s.length_mm} mm; buy about ${s.buy} with 10% spare.`;
   const { full, half } = reply.capacity;
   $("capacity").textContent = `${full} standard width (${show(inches("bigw") * INCH)}) spools on full depth`
     + (levels.some((l) => l.kind === "half") ? `, ${half} narrow (${show(inches("littlew") * INCH)}) on half depth, ${full + half} total.` : ".");
@@ -355,6 +508,7 @@ async function start() {
   $("inputs").inert = true; // nothing typed before the listeners exist would be noticed
   for (const id of LENGTHS) {
     if (id in DEFAULTS) setInches(id, DEFAULTS[id]);
+    else if (id in BLOCK_DEFAULTS) setInches(id, BLOCK_DEFAULTS[id]);
     else if (id in SPOOL_DEFAULTS) setInches(id, SPOOL_DEFAULTS[id] / INCH);
     else if (id === "kerf") setInches(id, 0.125);
     else if (id === "stick") setInches(id, 120);

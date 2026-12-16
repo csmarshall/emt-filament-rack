@@ -3,6 +3,20 @@ from rack import model
 from rack.model import INCH, Params
 
 
+def spare_text(mm: float, unit: str = "in") -> str:
+    """A length of leftover stock in the page's units: feet and inches, or metres and centimetres."""
+    if unit == "cm":
+        whole, rest = divmod(round(mm / 10, 1), 100)
+        return f"{whole:g} m {rest:g} cm" if whole else f"{rest:g} cm"
+    feet, rest = divmod(round(mm / INCH, 1), 12)
+    return f"{feet:g} ft {rest:g} in" if feet else f"{rest:g} in"
+
+
+def spare_percent(spare_mm: float, stick_mm: float) -> int:
+    """Leftover stock as a whole percentage of one stick."""
+    return round(spare_mm / stick_mm * 100)
+
+
 def waste_note(p: Params, unit: str = "in") -> str:
     """What the stick count assumes is lost at each cut."""
     lost = f"{p.kerf / 10:g} cm" if unit == "cm" else f'{p.kerf / INCH:g}"'

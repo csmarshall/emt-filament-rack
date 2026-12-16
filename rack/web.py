@@ -50,6 +50,51 @@ def _check_lengths(request: dict, stick: float, halves: bool) -> None:
             raise ValueError(f"{NAMES['half_depth']} must be a cut of {say(shortest)} to {say(longest)}")
 
 
+def _say(request: dict, mm: float) -> str:
+    return f"{mm / 10:.1f} cm" if request.get("unit") == "cm" else f'{mm / INCH + 1e-9:.2f}"'  # 7.625" reads 7.63", not 7.62"
+
+
+def _block(request: dict) -> tuple[float, float, float]:
+    """The cinder block's length, width and height, in mm."""
+    length, width, height = (_positive(request, k, 1) * INCH for k in ("block_length", "block_width", "block_height"))
+    return length, width, height
+
+
+def _check_ballast(request: dict, span) -> None:
+    """Refuse a ballast shelf the rack cannot build, in the page's words and units.
+
+    A block that does not fit is not refused here: the shelf is still built and the block drawn as a misfit (#52).
+    """
+    if not request.get("ballast"):
+        return
+    cube = Params.cube
+    arm = cube / 2 + Params.socket_depth
+    _, width, _ = _block(request)
+    bay = span("long")  # no depth check: the block may overhang front and back (#48)
+    if not request.get("raised", True):
+        raise ValueError("The ballast shelf needs 'raised off the ground' ticked: unraised, the bottom frame is a spool shelf")
+    if width < 2 * arm:
+        raise ValueError(f"The two cross members would be closer together than a sliding clamp is long: the block width must be at least {_say(request, 2 * arm)}")
+    if bay - width < 4 * arm:
+        raise ValueError(f"The cross members would hit the corner connectors: make long at least {_say(request, width + 4 * arm - cube)}")
+
+
+def _ballast_misfits(request: dict, p: Params) -> list[str]:
+    """Why the cinder block will not go on the ballast shelf, in the page's words and units; empty when it fits."""
+    if not p.ballast:
+        return []
+    length, width, height = _block(request)
+    bay, leg = p.bay_width, p.cut(p.leg)
+    out: list[str] = []
+    if length > bay - p.cube:  # the block lies across the bay and must clear the posts' corner connectors
+        out.append(f"The cinder block is {_say(request, length)} long but only {_say(request, bay - p.cube)} fits between the corner connectors: make long at least {_say(request, length)}")
+    if length < width + p.conduit_od:
+        out.append(f"The cinder block must be longer than it is wide (by {_say(request, p.conduit_od)}): the cross members sit a block width apart, under the block")
+    if height > leg:
+        out.append(f"The cinder block is {_say(request, height)} tall but the opening under the first shelf is {_say(request, leg)}: make long at least {_say(request, height)}")
+    return out
+
+
 def params(request: dict) -> Params:
     """Design inputs from the page's request, whose lengths are cut lengths in inches."""
     cube = Params.cube
@@ -65,9 +110,11 @@ def params(request: dict) -> Params:
     kerf = 0.0 if request.get("tube_cutter", True) else _number(request, "kerf") * INCH
     stick = _number(request, "stick") * INCH if "stick" in request else Params.stick
     _check_lengths(request, stick, half is not None)
+    _check_ballast(request, span)
     half_pitch = None if request.get("half_level_height") is None else span("half_level_height")
     return Params(kerf=kerf, bays=int(bays), levels=levels, stick=stick, half_pitch=half_pitch, bay_width=span("long"), leg=span("long"), pitch=span("level_height"),
-                  depth=span("depth"), half_depth=half, raised=bool(request["raised"]))
+                  depth=span("depth"), half_depth=half, raised=bool(request["raised"]), ballast=bool(request.get("ballast")),
+                  **({k: _positive(request, k, 1) * INCH for k in ("block_length", "block_width", "block_height")} if request.get("ballast") else {}))
 
 
 def _meshes(p: Params, parts: dict) -> list[dict]:
@@ -80,6 +127,9 @@ def _meshes(p: Params, parts: dict) -> list[dict]:
         if node[2] == 0 and node[1] != 2:
             x, y, _ = p.position(node)
             out.append({"kind": "foot plug", "matrix": [[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, 0], [0, 0, 0, 1]]})
+    for bar in model.ballast_bars(p):  # a sliding clamp on the front width rail and one on the back, sockets facing each other
+        for y, facing in ((bar.y0, (0, 1, 0)), (bar.y1, (0, -1, 0))):
+            out.append({"kind": model.CLAMP, "matrix": place.matrix(parts[model.CLAMP], {facing}, (bar.x, y, bar.z), (1, 0, 0))})
     return out
 
 
@@ -91,11 +141,31 @@ def _pipes(p: Params) -> list[dict]:
         length = sum((y - x) ** 2 for x, y in zip(a, b, strict=True)) ** 0.5
         step = [(y - x) / length * p.cube / 2 for x, y in zip(a, b, strict=True)]
         out.append({"from": [x + s for x, s in zip(a, step, strict=True)], "to": [y - s for y, s in zip(b, step, strict=True)]})
+    for bar in model.ballast_bars(p):  # from socket floor to socket floor
+        out.append({"from": [bar.x, bar.y0 + p.cube / 2, bar.z], "to": [bar.x, bar.y1 - p.cube / 2, bar.z]})
     return out
 
 
+def _blocks(p: Params) -> list[dict]:
+    """The cinder blocks resting across each bay's two bars, in mm, drawn even when they do not fit (#52).
+
+    A block that reaches the front and back rails rests on the sliding clamps' flat tops there, a little above the bars.
+    """
+    if not p.ballast:
+        return []
+    over_clamps = p.block_width / 2 >= p.depth / 2 - p.cube / 2
+    top = p.level_z(0) + (p.cube / 2 if over_clamps else p.conduit_od / 2)
+    return [{"centre": [bay * p.bay_width + p.bay_width / 2, p.depth / 2, top + p.block_height / 2],
+             "size": [p.block_length, p.block_width, p.block_height]} for bay in range(p.bays)]
+
+
 def _spools(p: Params, diameters: list) -> list[dict]:
-    shelves = [("full", p.depth, p.pitch)] + ([("half", p.half, p.half_post)] if any(level.kind == "half" for level in p.levels) else [])
+    """The side views: every spool size on every kind of shelf, the small size only when there are half shelves."""
+    shelves = [("full", p.depth, p.pitch)]
+    if any(level.kind == "half" for level in p.levels):
+        shelves.append(("half", p.half, p.half_post))
+    else:
+        diameters = diameters[:1]
     return [{"shelf": name, "diameter": d, "rail_spacing": depth, "pitch": pitch, "fit": model.spool_fit(float(d), depth, pitch)}
             for name, depth, pitch in shelves for d in diameters]
 
@@ -147,7 +217,8 @@ _CUBE_IN = Params.cube / INCH
 # What a fresh page shows; a link leaves out anything equal to this. Lengths are cut lengths in inches, spools in mm.
 DEFAULT_STATE: dict = {
     "unit": "in", "long": 18 - _CUBE_IN, "level_height": 12 - _CUBE_IN, "depth": 6.0, "half_depth": (6 + _CUBE_IN) / 2 - _CUBE_IN,
-    "half_level_height": None, "emt_kg_per_m": 0.43, "fill_percent": 80.0, "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
+    "half_level_height": None, "emt_kg_per_m": 0.43, "fill_percent": 80.0, "ballast": False, "block_length": 15.625,
+    "block_width": 7.625, "block_height": 7.625, "block_kg": 12.7, "spool_kg": [1.0, 0.5], "bays": 2, "raised": True, "tube_cutter": True, "kerf": 0.125, "stick": 120.0, "spools": [200.0, 160.0],
     "spool_widths": [70.0, 55.0], "levels": [{"kind": "full", "bays": None}] * 4,
 }
 _ORDER = list(DEFAULT_STATE)
@@ -257,13 +328,26 @@ def _footprint(meshes: list[dict], parts: dict) -> dict:
     return {"length_mm": high[0] - low[0], "width_mm": high[1] - low[1], "height_mm": high[2] - low[2]}
 
 
-def _weight(p: Params, counts: dict, parts: dict, request: dict) -> dict:
-    """An empty rack: conduit by length, printed parts by model volume, density and how solid they are printed."""
+def _weight(p: Params, counts: dict, parts: dict, request: dict, placed: list[dict]) -> dict:
+    """An empty rack (conduit by length, printed parts by volume), the spools it could hold, and the ballast."""
     per_metre = _positive(request, "emt_kg_per_m", 0.43)
     solid = _positive(request, "fill_percent", 80.0, 100) / 100
     conduit = sum(row.cut * row.qty for row in model.cut_list(p)) / 1000 * per_metre
     printed = sum(parts[kind]["volume_cm3"] * qty for kind, qty in counts.items()) * ASA_G_PER_CM3 * solid / 1000
-    return {"conduit_kg": conduit, "printed_kg": printed, "total_kg": conduit + printed}
+    kg = request.get("spool_kg", [1.0, 0.5])
+    if not (isinstance(kg, list) and len(kg) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 for v in kg)):
+        raise ValueError("spool_kg needs two weights, in kg, for a full-shelf and a half-shelf spool")
+    spools = sum(kg[spool["shelf"] == "half"] for spool in placed)  # the most the open shelves can hold
+    ballast = len(_blocks(p)) * _positive(request, "block_kg", 12.7) if p.ballast else 0.0
+    return {"conduit_kg": conduit, "printed_kg": printed, "total_kg": conduit + printed, "spools_kg": spools, "ballast_kg": ballast,
+            "loaded_kg": conduit + printed + spools + ballast,
+            "ballast_percent_of_spools": ballast / spools * 100 if spools else 0.0}
+
+
+def _screws(p: Params) -> dict:
+    """The M3 set screw count, its standard length and how many to buy with ten percent spare."""
+    screws = model.m3_screws(p)
+    return screws | {"buy": math.ceil(screws["count"] * 1.1)}
 
 
 def build(request: str, parts: str) -> str:
@@ -274,6 +358,7 @@ def build(request: str, parts: str) -> str:
         _check_headroom(p, data.get("spools", [200, 160]), data.get("unit", "in"))
         table = json.loads(parts)
         meshes = _meshes(p, table)
+        spare = (len(model.pack(p)) - model.sticks_used(p)) * p.stick  # mm of stock bought and not used
         placed = _placed(p, data.get("spools", [200, 160]), data.get("spool_widths", [70, 55]))
         reply = {
             "parts": model.part_counts(p),
@@ -283,10 +368,13 @@ def build(request: str, parts: str) -> str:
             "waste_note": report.waste_note(p, data.get("unit", "in")),
             "sticks_used": model.sticks_used(p),
             "stick_in": round(p.stick / INCH, 3),
+            "spare": {"text": report.spare_text(spare, data.get("unit", "in")), "percent": report.spare_percent(spare, p.stick)},
             "capacity": {shelf: sum(s["shelf"] == shelf for s in placed) for shelf in ("full", "half")},
             "meshes": meshes,
             "footprint": _footprint(meshes, table),
-            "weight": _weight(p, model.part_counts(p), table, data),
+            "weight": _weight(p, model.part_counts(p), table, data, placed),
+            "ballast": {"blocks": _blocks(p), "misfits": _ballast_misfits(data, p)},
+            "screws": _screws(p),
             "pipes": _pipes(p),
             "spools": _spools(p, data.get("spools", [200, 160])),
             "placed_spools": placed,
