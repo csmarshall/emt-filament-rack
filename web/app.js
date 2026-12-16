@@ -449,7 +449,9 @@ function update() {
   drawEditor();
   for (const id of [...Object.keys(DEFAULTS), "half_level_height"]) {
     const value = inches(id);
-    $(id).nextElementSibling.textContent = value === null ? "" : `${show((value + CUBE_IN) * INCH)} c-c`;
+    // Imperial is approximate: the 26 mm cube is 1.024", so a round cut never gives a round centre-to-centre (#53)
+    const centres = $("units").value === "cm" ? show((value + CUBE_IN) * INCH) : `~${show((value + CUBE_IN) * INCH, 1)}`;
+    $(id).nextElementSibling.textContent = value === null ? "" : `${centres} c-c`;
   }
   const request = { emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"), ballast: $("ballast").checked,
     block_length: inches("block_length"), block_width: inches("block_width"), block_height: inches("block_height"),
