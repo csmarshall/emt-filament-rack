@@ -8,6 +8,10 @@ import pytest
 import trimesh
 
 from tools import make_connector_plate as plate
+from tools import make_test_print
+
+# Building the 3mf reads the U1 profiles from the installed Snapmaker Orca app, which CI does not have
+needs_orca = pytest.mark.skipif(not make_test_print.APP_PROFILES.is_dir(), reason="Snapmaker Orca is not installed")
 
 ROOT = Path(__file__).resolve().parent.parent
 BED = (0.5, 1.0, 270.5, 271.0)  # printable area of the Snapmaker U1, from its Orca profile
@@ -53,6 +57,7 @@ def test_the_connectors_keep_their_m3_holes(parts) -> None:
             assert mesh.volume == pytest.approx(original.volume, rel=1e-6), name  # moved onto the bed, not altered
 
 
+@needs_orca
 def test_the_3mf_has_no_supports_and_the_brim_that_held(tmp_path: Path) -> None:
     out = tmp_path / "plate.3mf"
     plate.build(out)
@@ -67,6 +72,7 @@ def test_the_3mf_has_no_supports_and_the_brim_that_held(tmp_path: Path) -> None:
     assert project["filament_settings_id"][0].startswith("Generic ASA")
 
 
+@needs_orca
 def test_connectors_can_be_printed_with_fewer_walls_and_the_plug_keeps_six(tmp_path: Path) -> None:
     out = tmp_path / "plate.3mf"
     plate.build(out, connector_walls=4)
