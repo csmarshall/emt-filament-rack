@@ -6,6 +6,7 @@ author's connectors have theirs. Each hole's diameter is engraved below it; the 
 Usage: uv run python -m tools.make_test_socket [--out FILE]
 """
 import argparse
+import functools
 import logging
 from pathlib import Path
 
@@ -39,9 +40,9 @@ def cylinder(diameter: float, start: np.ndarray, end: np.ndarray) -> trimesh.Tri
     return trimesh.creation.cylinder(radius=diameter / 2, segment=np.array([start, end]), sections=96)
 
 
-def label(text: str, centre: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
-    """Cutter for engraved text on the face at `centre`, readable from outside with the mouth up."""
-    plane = cq.Plane(origin=cq.Vector(*(centre - out * LABEL_DEPTH)), xDir=cq.Vector(*np.cross(UP, out)),
+def label(text: str, centre: np.ndarray, out: np.ndarray, up: tuple[float, float, float] = UP) -> trimesh.Trimesh:
+    """Cutter for engraved text on the face at `centre`, readable from outside with `up` pointing up the page."""
+    plane = cq.Plane(origin=cq.Vector(*(centre - out * LABEL_DEPTH)), xDir=cq.Vector(*np.cross(up, out)),
                      normal=cq.Vector(*out))
     solid = cq.Workplane(plane).text(text, LABEL_SIZE, LABEL_DEPTH + 1, kind="bold", combine=False).val()
     assert isinstance(solid, cq.Shape)
@@ -49,13 +50,19 @@ def label(text: str, centre: np.ndarray, out: np.ndarray) -> trimesh.Trimesh:
     return trimesh.Trimesh([v.toTuple() for v in verts], faces)
 
 
-def thread_cutter(start: np.ndarray, out: np.ndarray, length: float) -> list[trimesh.Trimesh]:
-    """Core and helical groove that leave a right-hand M3 thread from `start` along `out`."""
+@functools.cache
+def thread_groove(length: float) -> trimesh.Trimesh:
+    """The helical groove along +z from the origin. Slow to build (about 40 s), so built once per length; copy before use."""
     base = M3_PITCH * 0.875
     teeth = ((0.0, M3_MINOR_D / 2 - SINK), (base / 2, M3_MAJOR_D / 2), (base, M3_MINOR_D / 2 - SINK))
     ridge = helical_ridge(0.0, length, M3_PITCH, lambda _z, _angle: teeth)
     verts, faces = ridge.tessellate(0.01, 0.1)
-    groove = trimesh.Trimesh([v.toTuple() for v in verts], faces)
+    return trimesh.Trimesh([v.toTuple() for v in verts], faces)
+
+
+def thread_cutter(start: np.ndarray, out: np.ndarray, length: float) -> list[trimesh.Trimesh]:
+    """Core and helical groove that leave a right-hand M3 thread from `start` along `out`."""
+    groove = thread_groove(length).copy()
     groove.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], out))
     groove.apply_translation(start)
     return [cylinder(M3_MINOR_D, start, start + out * length), groove]

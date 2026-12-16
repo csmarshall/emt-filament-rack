@@ -10,7 +10,7 @@ A freestanding filament spool rack built from 1/2" EMT conduit and printed conne
 
 ## Parts
 
-Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printables.com/model/1402250-12-emt-conduit-connectors) (CC BY-SA 4.0), in [`third_party/`](third_party/matttheamateur-emt-connectors/). Print the versions in [`models/connectors/`](models/connectors/), modified to an 18.2 mm bore and 2.6 mm holes for M3 set screws (CC BY-SA 4.0). The [foot plug](models/foot_plug.stl) is our own design. Each one takes a 1/4-20 x 20 mm screw-in insert nut ([Hillman 881673](https://shop.hillmangroup.com/product/screw-in-wood-insert-nut-1420x20mm/01tTU000008Xnx3YAC)) and a metal-stem 1/4-20 leveling foot (not yet chosen).
+Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printables.com/model/1402250-12-emt-conduit-connectors) (CC BY-SA 4.0), in [`third_party/`](third_party/matttheamateur-emt-connectors/). Print the versions in [`models/connectors/`](models/connectors/), modified to an 18.2 mm bore, M3 set screw holes on more than one side of most sockets (use one screw per conduit end, on whichever side suits), and, on the 5-way, three corner braces rebuilt to match the fourth (CC BY-SA 4.0). The threads through a top face are cut 0.3 mm wider, a size not yet proven in print ([`models/hole_picks.json`](models/hole_picks.json) lists the spots). The [foot plug](models/foot_plug.stl) is our own design. Each one takes a 1/4-20 x 20 mm screw-in insert nut ([Hillman 881673](https://shop.hillmangroup.com/product/screw-in-wood-insert-nut-1420x20mm/01tTU000008Xnx3YAC)) and a metal-stem 1/4-20 leveling foot (not yet chosen).
 
 <!-- generated: tables -->
 | Nominal span | Cut length | Qty | Use |
@@ -33,6 +33,7 @@ Per-stick layout: [docs/CUT_SHEET.md](docs/CUT_SHEET.md).
 
 ## Assembly
 
+- **Every set screw hole is M3 (0.5 mm pitch).** Holes that print upright have a modelled thread. Holes that print sideways are plain 2.6 mm holes that the screw taps itself: with a 0.4 mm nozzle a sideways M3 thread's grooves are narrower than the printed line, so the slicer fills them in ([#46](https://github.com/csmarshall/emt-filament-rack/issues/46)). Drive the screw in slowly the first time. A bigger screw would not help much: by estimate (groove width against the 0.42 mm line, not tested), sideways threads only start to print at about M6, which is too big for these 3.9 mm socket walls. Each printed connector and clamp has "M3" engraved beside one hole only, so you can still tell what fits years later. Use an M3 × 5 mm cap head screw, one per socket that takes conduit.
 - Bottom frame: a full rectangle. Screw an insert nut, narrow end first, into each foot plug from the collar end until it stops (its end then sits 0.5 mm inside the collar face), press the plug up into each of the six bottom sockets, and thread a foot into the insert. If a plug is loose, an M3 set screw in the connector's hole keeps it in.
 - Below the top level, 4-way tees go at the four corners (vertical pair, one width rail, one depth rail) and 5-ways at the two middle posts (vertical pair, two width rails, one depth rail).
 - On the top level, 3-ways go at the corners and 4-way tees at the middle posts, so no socket is left open. Rotating a part covers every position, so nothing is mirrored.

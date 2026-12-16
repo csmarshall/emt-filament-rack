@@ -1,7 +1,7 @@
 """The sliding clamp: a sleeve that slides along a rail, with one socket at right angles to it.
 
 Modified from emt_5_inch_through_tee.stl by matttheamateur, CC BY-SA 4.0 (see third_party/). The through bore is
-opened to THROUGH_BORE, the socket to the connectors' bore, and the author's side holes are resized for M3.
+opened to THROUGH_BORE, the socket to the connectors' bore, and M3 set screw holes are cut where models/hole_picks.json says.
 
 Usage: uv run python -m tools.make_clamp [--out FILE]
 """
@@ -11,10 +11,7 @@ from pathlib import Path
 
 import trimesh
 
-from rack import connectors
 from rack import log as rack_log
-from tools import make_bore_coupon as coupon
-from tools import make_connectors as mc
 
 log = logging.getLogger("make_clamp")
 
@@ -24,31 +21,11 @@ SOURCE = "emt_5_inch_through_tee.stl"
 THROUGH_BORE = 18.5  # slides on the conduit until the set screws bite
 
 
-def build() -> trimesh.Trimesh:
+def build(labels: bool = True) -> trimesh.Trimesh:
     """The clamp, in the source STL's frame: through bore along x, socket opening toward +y."""
-    source = connectors.load(SOURCE)
-    socket = connectors.sockets(source)[0]
-    low, high = source.bounds[0][0], source.bounds[1][0]
-    axis_yz = (13.0, 13.0)
-    ends = [connectors.Socket((side, 0, 0), 18.3, (high - low) / 2 + 1, (float(face), *axis_yz))
-            for side, face in ((-1, low), (1, high))]
-    cap, _, _ = coupon.source()
-    plugs, drills = [], []
-    for opening in (socket, *ends):
-        for axis, out in mc.set_screw_holes(source, opening):
-            plugs.append(mc.cylinder(mc.STOCK_HOLE + 0.3, axis + out * (opening.bore / 2 - 0.1),
-                                     axis + out * mc.wall_end(source, axis, out)))
-            drills.append(mc.cylinder(mc.SCREW_HOLE, axis, axis + out * 20))
-    bores = [mc.bore_cutter(cap, socket)]
-    for end in ends:
-        through = coupon.cutter(cap, end.depth, THROUGH_BORE)
-        through.apply_translation([0, 0, -cap.bounds[1][2]])
-        through.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], end.direction))
-        through.apply_translation(end.axis_point)
-        bores.append(through)
-    log.info("%d set screw holes", len(drills))
-    filled = trimesh.boolean.union([source, *plugs], engine="manifold")
-    return trimesh.boolean.difference([filled, *bores, *drills], engine="manifold")
+    from tools import screws  # it imports this module for the bore sizes
+
+    return screws.build("sliding clamp", labels)
 
 
 def main() -> None:
