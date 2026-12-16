@@ -42,16 +42,30 @@ def test_without_ballast_nothing_changes() -> None:
 
 @pytest.mark.parametrize("bad", [
     {"raised": False},
-    {"bay_width": 15.0 * INCH},  # a 15.625" block is longer than the bay is wide
-    {"block_height": 20.0 * INCH},  # taller than the opening under the first shelf
     {"bay_width": 15.0 * INCH, "block_length": 12 * INCH, "block_width": 9 * INCH, "depth": 12 * INCH},  # bars hit the corner connectors
-    {"block_width": 2.0 * INCH},  # bars closer together than a clamp is long
-    {"bay_width": 16.0 * INCH},  # a 15.625" block reaches the corner posts and connectors
-    {"block_length": 8.0 * INCH}])  # barely longer than wide: the bars would sit at the block's edges, not under it
-def test_a_ballast_that_does_not_fit_is_refused(bad: dict) -> None:
+    {"block_width": 2.0 * INCH}])  # bars closer together than a clamp is long
+def test_a_ballast_shelf_that_cannot_be_built_is_refused(bad: dict) -> None:
     base = {"ballast": True, "depth": DEEP * INCH + 26}
     with pytest.raises(ValueError):
         Params(**(base | bad))
+
+
+@pytest.mark.parametrize(("misfit", "text"), [
+    ({"bay_width": 16.0 * INCH}, "corner connectors"),  # a 15.625" block reaches the corner posts and connectors
+    ({"block_height": 20.0 * INCH}, "taller"),  # taller than the opening under the first shelf
+    ({"block_length": 8.0 * INCH}, "not under it")])  # barely longer than wide: the bars would sit at the block's edges
+def test_a_block_that_does_not_fit_still_builds_the_shelf(misfit: dict, text: str) -> None:
+    """The bars and clamps are built and the block drawn; only the block is flagged (#52)."""
+    p = Params(**({"ballast": True, "depth": DEEP * INCH + 26} | misfit))
+    assert len(model.ballast_bars(p)) == 2 * p.bays
+    (reason,) = model.ballast_misfits(p)
+    assert text in reason
+
+
+def test_a_block_that_fits_has_no_misfits() -> None:
+    assert model.ballast_misfits(Params(ballast=True, depth=DEEP * INCH + 26)) == []
+    assert model.ballast_misfits(Params()) == []
+    assert build()["ballast"]["misfits"] == [] and build(ballast=False)["ballast"] == {"blocks": [], "misfits": []}
 
 
 def test_the_block_may_overhang_the_depth() -> None:
@@ -76,13 +90,22 @@ def test_the_block_is_drawn_on_what_holds_it(depth: float, rests_on: str) -> Non
 
 @pytest.mark.parametrize(("changes", "text"), [
     ({"raised": False}, "raised off the ground"),
-    ({"long": 13.0}, 'cinder block is 15.63" long'),
-    ({"long": 15.0}, 'make long at least 15.63"'),  # the posts' connectors need the block clear of them
-    ({"block_length": 8.0}, "under the block"),
-    ({"block_height": 30.0}, "tall"),
     ({"block_length": 12, "block_width": 9, "long": 13.0, "depth": 10.0}, "corner connectors")])
 def test_the_page_says_why_a_ballast_is_refused(changes: dict, text: str) -> None:
     assert text in build(**changes)["error"]
+
+
+@pytest.mark.parametrize(("changes", "text"), [
+    ({"long": 13.0}, 'cinder block is 15.63" long'),
+    ({"long": 15.0}, 'make long at least 15.63"'),  # the posts' connectors need the block clear of them
+    ({"block_length": 8.0}, "under the block"),
+    ({"block_height": 30.0}, "tall")])
+def test_the_page_draws_a_block_that_does_not_fit_and_says_why(changes: dict, text: str) -> None:
+    """The shelf is still built and drawn, the block with it, and the page says why the block will not go in (#52)."""
+    reply = build(**changes)
+    assert "error" not in reply
+    assert any(text in reason for reason in reply["ballast"]["misfits"])
+    assert len(reply["ballast"]["blocks"]) == 2 and sum(m["kind"] == "sliding clamp" for m in reply["meshes"]) == 8  # 2 bays x 2 bars x a clamp at each end
 
 
 def test_the_ballast_is_drawn_and_counted() -> None:

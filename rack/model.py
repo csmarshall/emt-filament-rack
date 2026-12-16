@@ -92,12 +92,7 @@ class Params:
             raise ValueError("a ballast shelf needs the raised bottom frame: unraised, that frame is a spool shelf")
         if not all(math.isfinite(v) and v > 0 for v in (self.block_length, self.block_width, self.block_height)):
             raise ValueError("the cinder block sizes must be above zero")
-        if self.block_length > self.bay_width - self.cube:  # it lies across the bay and must clear the posts' connectors
-            raise ValueError(f"a {self.block_length:g} mm block does not fit between the corner connectors of a {self.bay_width:g} mm bay")
-        if self.block_length < self.block_width + self.conduit_od:  # the bars sit a block width apart, under the block
-            raise ValueError("the block must be longer than wide by a conduit's width, or the bars are not under it")
-        if self.block_height > self.cut(self.leg):
-            raise ValueError(f"a {self.block_height:g} mm block is taller than the {self.cut(self.leg):g} mm opening under the first shelf")
+        # A block that does not fit is not refused: the shelf is still built and the block drawn as a misfit (#52)
         if self.block_width < 2 * arm:
             raise ValueError("the two cross members would be closer together than a sliding clamp is long")
         if self.bay_width - self.block_width < 4 * arm:  # each bar's clamp (arm long) must clear the corner connector (arm long)
@@ -180,6 +175,23 @@ def ballast_bars(p: Params) -> tuple[Bar, ...]:
     z = p.level_z(0)
     return tuple(Bar(bay * p.bay_width + p.bay_width / 2 + side * p.block_width, 0.0, p.depth, z)
                  for bay in range(p.bays) for side in (-0.5, 0.5))
+
+
+def ballast_misfits(p: Params) -> list[str]:
+    """Why the cinder block does not sit on the ballast shelf, in mm; empty when it fits or there is no ballast.
+
+    The shelf itself (bars and clamps) is still built: these only say the block will not go in (#52).
+    """
+    if not p.ballast:
+        return []
+    out: list[str] = []
+    if p.block_length > p.bay_width - p.cube:  # it lies across the bay and must clear the posts' connectors
+        out.append(f"a {p.block_length:g} mm block does not fit between the corner connectors of a {p.bay_width:g} mm bay")
+    if p.block_length < p.block_width + p.conduit_od:  # the bars sit a block width apart, under the block
+        out.append("the block must be longer than wide by a conduit's width, or the bars are not under it")
+    if p.block_height > p.cut(p.leg):
+        out.append(f"a {p.block_height:g} mm block is taller than the {p.cut(p.leg):g} mm opening under the first shelf")
+    return out
 
 
 def pieces(p: Params) -> list[tuple[str, float]]:
