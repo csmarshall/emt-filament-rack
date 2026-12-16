@@ -50,30 +50,49 @@ def _check_lengths(request: dict, stick: float, halves: bool) -> None:
             raise ValueError(f"{NAMES['half_depth']} must be a cut of {say(shortest)} to {say(longest)}")
 
 
+def _say(request: dict, mm: float) -> str:
+    return f"{mm / 10:.1f} cm" if request.get("unit") == "cm" else f'{mm / INCH + 1e-9:.2f}"'  # 7.625" reads 7.63", not 7.62"
+
+
+def _block(request: dict) -> tuple[float, float, float]:
+    """The cinder block's length, width and height, in mm."""
+    length, width, height = (_positive(request, k, 1) * INCH for k in ("block_length", "block_width", "block_height"))
+    return length, width, height
+
+
 def _check_ballast(request: dict, span) -> None:
-    """Refuse a ballast shelf the rack cannot carry, in the page's words and units."""
+    """Refuse a ballast shelf the rack cannot build, in the page's words and units.
+
+    A block that does not fit is not refused here: the shelf is still built and the block drawn as a misfit (#52).
+    """
     if not request.get("ballast"):
         return
-
-    def say(mm: float) -> str:
-        return f"{mm / 10:.1f} cm" if request.get("unit") == "cm" else f'{mm / INCH + 1e-9:.2f}"'  # 7.625" reads 7.63", not 7.62"
-
     cube = Params.cube
     arm = cube / 2 + Params.socket_depth
-    length, width, height = (_positive(request, k, 1) * INCH for k in ("block_length", "block_width", "block_height"))
-    bay, leg = span("long"), span("long") - cube  # no depth check: the block may overhang front and back (#48)
+    _, width, _ = _block(request)
+    bay = span("long")  # no depth check: the block may overhang front and back (#48)
     if not request.get("raised", True):
         raise ValueError("The ballast shelf needs 'raised off the ground' ticked: unraised, the bottom frame is a spool shelf")
-    if length > bay - cube:  # the block lies across the bay and must clear the posts' corner connectors
-        raise ValueError(f"The cinder block is {say(length)} long but the bay is only {say(bay)} wide: make long at least {say(length)}")
-    if length < width + Params.conduit_od:
-        raise ValueError(f"The cinder block must be longer than it is wide (by {say(Params.conduit_od)}): the cross members sit a block width apart, under the block")
-    if height > leg:
-        raise ValueError(f"The cinder block is {say(height)} tall but the opening under the first shelf is {say(leg)}: make long at least {say(height)}")
     if width < 2 * arm:
-        raise ValueError(f"The two cross members would be closer together than a sliding clamp is long: the block width must be at least {say(2 * arm)}")
+        raise ValueError(f"The two cross members would be closer together than a sliding clamp is long: the block width must be at least {_say(request, 2 * arm)}")
     if bay - width < 4 * arm:
-        raise ValueError(f"The cross members would hit the corner connectors: make long at least {say(width + 4 * arm - cube)}")
+        raise ValueError(f"The cross members would hit the corner connectors: make long at least {_say(request, width + 4 * arm - cube)}")
+
+
+def _ballast_misfits(request: dict, p: Params) -> list[str]:
+    """Why the cinder block will not go on the ballast shelf, in the page's words and units; empty when it fits."""
+    if not p.ballast:
+        return []
+    length, width, height = _block(request)
+    bay, leg = p.bay_width, p.cut(p.leg)
+    out: list[str] = []
+    if length > bay - p.cube:  # the block lies across the bay and must clear the posts' corner connectors
+        out.append(f"The cinder block is {_say(request, length)} long but only {_say(request, bay - p.cube)} fits between the corner connectors: make long at least {_say(request, length)}")
+    if length < width + p.conduit_od:
+        out.append(f"The cinder block must be longer than it is wide (by {_say(request, p.conduit_od)}): the cross members sit a block width apart, under the block")
+    if height > leg:
+        out.append(f"The cinder block is {_say(request, height)} tall but the opening under the first shelf is {_say(request, leg)}: make long at least {_say(request, height)}")
+    return out
 
 
 def params(request: dict) -> Params:
@@ -128,7 +147,7 @@ def _pipes(p: Params) -> list[dict]:
 
 
 def _blocks(p: Params) -> list[dict]:
-    """The cinder blocks resting across each bay's two bars, in mm.
+    """The cinder blocks resting across each bay's two bars, in mm, drawn even when they do not fit (#52).
 
     A block that reaches the front and back rails rests on the sliding clamps' flat tops there, a little above the bars.
     """
@@ -354,7 +373,7 @@ def build(request: str, parts: str) -> str:
             "meshes": meshes,
             "footprint": _footprint(meshes, table),
             "weight": _weight(p, model.part_counts(p), table, data, placed),
-            "ballast": {"blocks": _blocks(p)},
+            "ballast": {"blocks": _blocks(p), "misfits": _ballast_misfits(data, p)},
             "screws": _screws(p),
             "pipes": _pipes(p),
             "spools": _spools(p, data.get("spools", [200, 160])),

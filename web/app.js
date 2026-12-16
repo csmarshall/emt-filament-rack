@@ -8,7 +8,8 @@ const INCH = 25.4, CUBE_IN = 26 / INCH, ROD_MM = 17.93;
 const SOURCES = ["__init__", "log", "model", "place", "report", "web"];
 // Cut lengths of the repository's own rack, kept exact so the first drawing matches its cut sheet.
 const DEFAULTS = { long: 18 - CUBE_IN, level_height: 12 - CUBE_IN, depth: 6, half_depth: (6 + CUBE_IN) / 2 - CUBE_IN };
-const BLOCK_DEFAULTS = { block_length: 15.625, block_width: 7.625, block_height: 7.625 }; // inches, a nominal 8 x 8 x 16 block
+const BLOCK_OPACITY = 0.2; // the ballast block's fill: faint enough that the bars and clamps under it show
+const BLOCK_DEFAULTS ={ block_length: 15.625, block_width: 7.625, block_height: 7.625 }; // inches, a nominal 8 x 8 x 16 block
 const SPOOL_DEFAULTS = { big: 200, little: 160, bigw: 70, littlew: 55 }; // mm, exact so the default link stays empty
 // The colour of each printed part in the 3D view; the parts table shows the same colour beside its name.
 const COLOURS = { "3-way": 0x35d06a, "4-way tee": 0xff8a2b, "5-way": 0x3d8bff, tee: 0xb85cff, elbow: 0xff4d5e,
@@ -410,9 +411,14 @@ async function drawRack(reply) {
     mesh.position.set(...spool.centre);
     spools.add(mesh);
   }
-  for (const block of reply.ballast.blocks) { // cinder blocks resting across each bay's two bars
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...block.size), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, transparent: true,
-      opacity: 0.55, depthWrite: false }));
+  // Cinder blocks resting across each bay's two bars: faint, with outlined edges, so the bars and clamps show through.
+  // A block that does not fit is still drawn, in red; the shelf is built either way (#52).
+  const misfit = reply.ballast.misfits.length > 0;
+  for (const block of reply.ballast.blocks) {
+    const box = new THREE.BoxGeometry(...block.size);
+    const mesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: misfit ? 0xe05060 : 0x9aa0a6, transparent: true,
+      opacity: BLOCK_OPACITY, depthWrite: false }));
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: misfit ? 0xc0182b : 0x3a3f47 })));
     mesh.position.set(...block.centre);
     spools.add(mesh);
   }
@@ -453,6 +459,7 @@ function update() {
   const reply = JSON.parse(web.build(JSON.stringify(request), JSON.stringify(table)));
   $("error").textContent = reply.error || "";
   if (reply.error) return; // keep the last good drawing
+  $("error").textContent = reply.ballast.misfits.join(" "); // drawn anyway, the block in red
   updateLink();
   sheet = reply.sheet_md;
   // Under a quarter of a stick left over means little margin for a miscut.
