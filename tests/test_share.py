@@ -89,7 +89,7 @@ def test_the_waste_note_follows_the_units() -> None:
     parts = (ROOT / "models" / "parts.json").read_text()
     state = DEFAULT | {"tube_cutter": False, "kerf": 0.25, "unit": "cm"}
     assert "assuming 0.635 cm lost per cut" in json.loads(web.build(json.dumps(state), parts))["waste_note"]
-    assert 'assuming 0.25" lost per cut' in json.loads(web.build(json.dumps(state | {"unit": "in"}), parts))["waste_note"]
+    assert 'assuming 1/4" lost per cut' in json.loads(web.build(json.dumps(state | {"unit": "in"}), parts))["waste_note"]
 
 
 @pytest.mark.parametrize("bad", ["bays=1000000", "bays=13", "bays=0", "bays=2.5", "levels=" + ",".join(["F"] * 21), "levels=F" + "1" * 13,

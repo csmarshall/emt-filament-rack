@@ -84,7 +84,7 @@ def test_sticks_used_and_capacity() -> None:
 
 def test_saw_kerf_is_counted() -> None:
     reply = json.loads(web.build(request(tube_cutter=False, kerf=0.125), PARTS))
-    assert round(reply["sticks_used"], 2) == 6.14 and 'assuming 0.125" lost per cut' in reply["sheet_md"]
+    assert round(reply["sticks_used"], 2) == 6.14 and 'assuming 1/8" lost per cut' in reply["sheet_md"]
     assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=-1), PARTS))
     assert "error" in json.loads(web.build(request(tube_cutter=False, kerf=None), PARTS))
 
