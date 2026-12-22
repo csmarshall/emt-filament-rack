@@ -16,7 +16,7 @@ const COLOURS = { "3-way": 0x35d06a, "4-way tee": 0xff8a2b, "5-way": 0x3d8bff, t
   "sliding clamp": 0xffd21f, "foot plug": 0x555a66 };
 const css = (kind) => `#${COLOURS[kind].toString(16).padStart(6, "0")}`;
 
-let web, table, sheet = "", shownBays = 2;
+let web, report, table, sheet = "", shownBays = 2;
 let levels = [0, 1, 2, 3].map(() => ({ kind: "full", bays: null }));
 
 function el(tag, text, attrs = {}) {
@@ -30,7 +30,7 @@ function el(tag, text, attrs = {}) {
 const LENGTHS = ["block_length", "block_width", "block_height", "stick", "long", "level_height", "half_level_height", "depth", "half_depth", "kerf", "big", "little", "bigw", "littlew"];
 const perInch = (unit = $("units").value) => (unit === "cm" ? 2.54 : 1);
 const field = (inches, id = "") => (inches * perInch()).toFixed(id === "kerf" ? 3 : 2);
-const show = (mm, digits = 2) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : `${(mm / INCH).toFixed(digits)}"`);
+const show = (mm) => ($("units").value === "cm" ? `${(mm / 10).toFixed(1)} cm` : report.inch_text(mm)); // inches as fractions, like the cut sheet
 // "level post (full and half)": one field for both, or a separate row for half levels (identical to start with).
 const SPLIT_TIP = "Click to give full and half levels separate post heights";
 const JOIN_TIP = "Click to use one post height for full and half levels (keeps the longer of the two)";
@@ -265,7 +265,7 @@ function sizeText(mm) {
   const exact = mm / unit, whole = Math.ceil(exact - 0.005); // a size that shows as whole is not rounded up again
   const about = Math.abs(whole - exact) < 0.005 ? "" : "~";
   if (metric) return [`${whole} cm${about}`, ` (${(whole / 100).toFixed(2)} m)`];
-  return [`${whole.toFixed(1)}"${about}`, ` (${Math.floor(whole / 12)}' ${whole % 12}")`];
+  return [`${whole}"${about}`, ` (${Math.floor(whole / 12)}' ${whole % 12}")`];
 }
 
 // A measured size, larger and fainter than the ruler's numbers and drawn over whatever is behind it, its second part at
@@ -450,7 +450,7 @@ function update() {
   for (const id of [...Object.keys(DEFAULTS), "half_level_height"]) {
     const value = inches(id);
     // Imperial is approximate: the 26 mm cube is 1.024", so a round cut never gives a round centre-to-centre (#53)
-    const centres = $("units").value === "cm" ? show((value + CUBE_IN) * INCH) : `~${show((value + CUBE_IN) * INCH, 1)}`;
+    const centres = $("units").value === "cm" ? show((value + CUBE_IN) * INCH) : `~${show((value + CUBE_IN) * INCH)}`;
     $(id).nextElementSibling.textContent = value === null ? "" : `${centres} c-c`;
   }
   const request = { emt_kg_per_m: typed("emt_weight"), fill_percent: typed("fill"), ballast: $("ballast").checked,
@@ -467,7 +467,7 @@ function update() {
   // Under a quarter of a stick left over means little margin for a miscut.
   const short = reply.spare.percent < 25;
   const spare = el(short ? "b" : "span", `${reply.spare.text} spare - ${reply.spare.percent}% of a stick`, { className: short ? "short" : "" });
-  $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH, 0)} (${reply.sticks_used.toFixed(2)} used, `,
+  $("summary").replaceChildren(`Buy ${reply.sticks.length} sticks of ${show(reply.stick_in * INCH)} (${reply.sticks_used.toFixed(2)} used, `,
     spare, `), ${reply.waste_note}.`);
   const { length_mm: l, width_mm: w, height_mm: h } = reply.footprint, kg = reply.weight;
   const lb = (x) => `${(x * 2.20462).toFixed(0)} lb`;
@@ -522,6 +522,7 @@ async function start() {
     python.FS.writeFile(`rack/${name}.py`, await response.text());
   }
   web = python.pyimport("rack.web");
+  report = python.pyimport("rack.report");
   table = await (await fetch("models/parts.json")).json();
   const link = location.hash.slice(1);
   if (link) {

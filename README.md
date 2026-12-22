@@ -15,11 +15,11 @@ Connectors are [matttheamateur's 1/2" EMT Conduit Connectors](https://www.printa
 <!-- generated: tables -->
 | Nominal span | Cut length | Qty | Use |
 |---|---|---|---|
-| 18" | 16.98" (431.2 mm) | 26 | leg, width rail |
-| 12" | 10.98" (278.8 mm) | 18 | vertical |
-| 7.02" | 6.00" (152.4 mm) | 15 | depth rail |
+| 18" | 17" (431.2 mm) | 26 | leg, width rail |
+| 12" | 11" (278.8 mm) | 18 | vertical |
+| 7" | 6" (152.4 mm) | 15 | depth rail |
 
-59 pieces, 729.0" of conduit, 7 sticks of 10 ft to buy (6.07 used), assuming a tube cutter, which loses nothing per cut. Top shelf rail centres are 55.7" above the bottom of the foot plugs, before adding the leveling feet (calculated).
+59 pieces, 728 15/16" of conduit, 7 sticks of 10 ft to buy (6.07 used), assuming a tube cutter, which loses nothing per cut. Top shelf rail centres are 55 11/16" above the bottom of the foot plugs, before adding the leveling feet (calculated).
 
 | Printed part | Qty |
 |---|---|
